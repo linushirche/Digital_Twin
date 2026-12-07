@@ -44,7 +44,7 @@ def _portfolio(stamp: float) -> Portfolio:
     return build_portfolio()
 
 
-def render_twin_comparison(customer_id: str) -> None:
+def render_twin_comparison(customer_id: str, side=None) -> None:
     """Kennzahlen, Position im Bestand, Twin-Landkarte und ähnlichste Twins."""
     portfolio = _portfolio(_data_stamp())
     if customer_id not in portfolio.snapshots:
@@ -88,7 +88,7 @@ def render_twin_comparison(customer_id: str) -> None:
                 _render_neighbors(portfolio, neighbors, names)
         if houses.open:
             with houses:
-                render_house_twins(customer_id)
+                render_house_twins(customer_id, side=side)
 
 
 def _render_kpis(portfolio: Portfolio, customer_id: str, neighbors: list[tuple[str, float]], names: dict[str, str]) -> None:

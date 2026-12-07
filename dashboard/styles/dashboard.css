@@ -238,6 +238,17 @@ header[data-testid="stHeader"],
 .st-key-workspace { padding-top: 0.5rem; }
 .st-key-mobile_header { display: none; }
 .st-key-customer_queue { gap: 0.75rem; }
+/* Haus-Twins 3D: Das Steuerpanel schwebt über der linken Spalte, erst wenn man bis zur Karte scrollt, auf Höhe der
+   Kartenoberkante; oben angekommen bleibt es stehen. Position und Sichtbarkeit setzt das Skript in house_view.py. */
+html[data-house-panel] .st-key-house_panel {
+  position: fixed; z-index: 50;
+  top: var(--house-panel-top, 1rem); left: var(--house-panel-left, 0); width: var(--house-panel-width, 320px);
+  max-height: calc(100vh - var(--house-panel-top, 1rem) - 1rem); overflow-y: auto; scrollbar-width: thin;
+  background: var(--c360-bg); box-shadow: var(--c360-shadow);
+  transition: opacity .18s ease, visibility .18s;
+}
+html[data-house-panel="hidden"] .st-key-house_panel { opacity: 0; visibility: hidden; }
+.st-key-house_panel_script { display: none; }
 .c360-section-title { color: var(--c360-navy); font-size: 1rem; font-weight: 700; margin-top: 0.6rem; }
 
 /* 5. Kundenkarten in der priorisierten Liste */

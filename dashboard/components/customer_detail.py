@@ -18,8 +18,11 @@ from state import open_coverage, toggle_guide
 
 
 # Einstiegspunkt der Detailansicht; setzt die Bereiche in fester Reihenfolge zusammen.
-def render_customer_detail(customer: Customer) -> None:
-    """Rendert alle Bereiche der Detailansicht für den ausgewählten Kunden."""
+def render_customer_detail(customer: Customer, side=None) -> None:
+    """Rendert alle Bereiche der Detailansicht für den ausgewählten Kunden.
+
+    side: Container unter der Kundenliste für Steuerung und Legende einzelner Reiter (optional).
+    """
     with st.container(key="detail_panel"):
         render_customer_header(customer)
         tab = st.segmented_control(
@@ -30,7 +33,7 @@ def render_customer_detail(customer: Customer) -> None:
             label_visibility="collapsed",
         )
         if tab == "twin":
-            render_twin_comparison(customer.id)
+            render_twin_comparison(customer.id, side=side)
             return
         render_recommendation(customer)
         render_next_action(customer)

@@ -76,5 +76,7 @@ else:
         list_column, detail_column = st.columns([1, 2.6], gap="large")
         with list_column:
             render_customer_list(prioritized_customers, selected_customer.id)
+            # Platz unter der Liste: Reiter wie „Haus-Twins 3D“ legen hier Steuerung und Legende ab.
+            side_panel = st.container(key="side_panel")
         with detail_column:
-            render_customer_detail(selected_customer)
+            render_customer_detail(selected_customer, side=side_panel)

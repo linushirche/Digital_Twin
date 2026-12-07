@@ -2,9 +2,10 @@
 Reiter „Haus-Twins 3D“ im Digital Twin: echte Gebäude in Erlangen als 3D-Quader, digitale Blitzableiter
 und ein Live-Lagebild eines simulierten Gewitters. Die Rechenlogik steht in ../house_twins.py.
 
-Ablauf: Oben steht, wessen Haus wir ansehen (der Kunde aus dem Dashboard). Zeitschieber (oder „Live abspielen“)
-wählt die Minute, das Lagebild entsteht nur aus den Meldungen der Blitzableiter, die Karte zeigt das Einschlagrisiko
-jedes Hauses als Farbe oder als Höhe + Farbe. Ein Klick auf ein anderes Haus öffnet dessen Twin neben der Karte.
+Ablauf: Oben steht, wessen Haus wir ansehen (der Kunde aus dem Dashboard). Links unter der Kundenliste steht das
+Steuerpanel mit Uhr, Abspielknöpfen, Ansicht, Legende und Einstellungen. Das Lagebild der gewählten Minute
+entsteht nur aus den Meldungen der Blitzableiter; die Karte zeigt das Einschlagrisiko jedes Hauses als Farbe
+oder als Höhe + Farbe. Ein Klick auf ein anderes Haus öffnet dessen Twin neben der Karte.
 """
 from __future__ import annotations
 
@@ -25,15 +26,52 @@ import house_twins as ht  # noqa: E402
 # Farben je Risikostufe (niedrig, erhöht, hoch, sehr hoch); Stufe steht zusätzlich im Tooltip und in der Tabelle.
 LEVEL_COLORS = [[203, 213, 225], [250, 204, 21], [249, 115, 22], [220, 38, 38]]
 ALLIANZ_BLUE = [0, 55, 129]
-SENSOR_BLUE = [0, 122, 179]
+# Jede Bedeutung hat eine eigene Farbe: Blau nur für das Kundenhaus, Grün für Blitzableiter, Violett für das Gewitter.
+SENSOR_GREEN = [22, 163, 74]
+STORM_VIOLET = [124, 58, 237]
 FLASH_YELLOW = [255, 236, 110]
 SLATE = [30, 41, 59]
 PLAY_INTERVAL_S = 1.2
 DEFAULT_MINUTE = 17                     # 17:47 Uhr: erste Meldungen auf der Zugbahn, Gewitter auf dem Weg zum Kundenhaus
 RISK_BLOCK_M_PER_PCT = 2.0              # Höhenmodus: 2 m Aufsatz je Prozentpunkt Risiko (10 m = 5 %)
 BEACON_M = 32.0                         # Markierung des Kundenhauses: Linie vom Dach bis zum Namensschild
-FOCUS_ZOOM = 17.0                       # Kamera nah am Kundenhaus; die Nachbarschaft (180 m) bleibt im Bild
+FOCUS_ZOOM = 15.8                       # Kundenhaus vorn, das heranziehende Gewitter dahinter noch im Bild
+# Kamera schaut dem Gewitter entgegen (fest, damit sie beim Abspielen nicht springt): Zugrichtung umgedreht
+VIEW_BEARING = float((np.degrees(np.arctan2(*ht.STORM_VELOCITY)) + 180) % 360)
+# Gewitter-Ebenen über allem zeichnen: sonst verschwinden Kreise, Pfeil und Beschriftung hinter den Gebäuden
+ON_TOP = {"depthCompare": "always", "depthWriteEnabled": False}
 MAP_STYLE = "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json"
+# Steuerpanel (links unter der Kundenliste) erst zeigen, wenn die Karte die obere Bildschirmhälfte erreicht: dann
+# schwebt es auf Höhe der Kartenoberkante über der linken Spalte und bleibt oben (1rem) stehen. Nur ab 901 px Breite,
+# darunter steht es normal unter der Liste. Die Darstellung steht in styles/dashboard.css (html[data-house-panel]).
+PANEL_SCRIPT = """<script>
+(() => {
+  if (window.c360HousePanel) { window.c360HousePanel(); return; }
+  const root = document.documentElement, margin = 16;
+  let queued = false;
+  const update = () => {
+    queued = false;
+    const panel = document.querySelector('.st-key-house_panel');
+    const map = document.querySelector('.st-key-house_map_area');
+    const list = document.querySelector('.st-key-panel_list');
+    if (!panel || !map || !list || !window.matchMedia('(min-width: 901px)').matches) {
+      delete root.dataset.housePanel;
+      return;
+    }
+    const column = list.getBoundingClientRect(), mapTop = map.getBoundingClientRect().top;
+    root.style.setProperty('--house-panel-left', column.left + 'px');
+    root.style.setProperty('--house-panel-width', column.width + 'px');
+    root.style.setProperty('--house-panel-top', Math.max(margin, mapTop) + 'px');
+    root.dataset.housePanel = mapTop <= window.innerHeight * 0.5 ? 'shown' : 'hidden';
+  };
+  const schedule = () => { if (!queued) { queued = true; requestAnimationFrame(update); } };
+  window.c360HousePanel = schedule;
+  document.addEventListener('scroll', schedule, { capture: true, passive: true });
+  window.addEventListener('resize', schedule);
+  new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true });
+  schedule();
+})();
+</script>"""
 HEADINGS_EN = {"Norden": "north", "Nordosten": "north-east", "Osten": "east", "Südosten": "south-east",
                "Süden": "south", "Südwesten": "south-west", "Westen": "west", "Nordwesten": "north-west"}
 
@@ -80,30 +118,37 @@ def _heading_text(velocity) -> str:
 # Einstieg
 # ------------------------------------------------------------
 
-def render_house_twins(customer_id: str) -> None:
-    """Kopfzeile (wessen Haus), Steuerung, Live-Karte mit Haus-Twin daneben, Lagebild und Risikoliste."""
-    st.session_state.setdefault("house_minute", DEFAULT_MINUTE)
-    names = _names()
-    header = st.container(key="house_header")   # wird nach der Steuerung befüllt, steht aber oben
+def render_house_twins(customer_id: str, side=None) -> None:
+    """Kopfzeile (wessen Haus), Live-Karte mit Haus-Twin daneben, Lagebild und Risikoliste.
 
-    with st.container(key="house_controls"):
-        left, middle, right = st.columns([1.3, 1, 1], vertical_alignment="bottom")
-        participation = left.slider(t("house_participation"), 10, 100, 45, step=5, format="%d %%",
-                                    key="house_participation", help=t("house_participation_help")) / 100
-        mode = middle.segmented_control(t("house_color_by"), ["now", "forecast"], default="now",
-                                        format_func=lambda m: t(f"house_mode_{m}"), key="house_mode") or "now"
-        display = right.segmented_control(t("house_display"), ["color", "height"], default="color",
-                                          format_func=lambda d: t(f"house_display_{d}"), key="house_display") or "color"
-        toggles = st.container(horizontal=True, vertical_alignment="center")
-        playing = toggles.toggle(t("house_play"), key="house_play")
-        # Zusatzebenen: standardmäßig aus, damit das Kundenhaus im Fokus bleibt
-        with toggles.popover(t("house_layers"), icon=":material/layers:"):
+    side: Container unter der Kundenliste. Dort steht das Steuerpanel (Zeit, Ansicht, Legende, Einstellungen);
+    ohne side steht es über der Karte.
+    """
+    st.session_state.setdefault("house_minute", DEFAULT_MINUTE)
+    st.session_state.setdefault("house_playing", False)
+    names = _names()
+    header = st.container(key="house_header")   # wird nach dem Panel befüllt, steht aber oben
+
+    panel = (side if side is not None else st).container(border=True, key="house_panel")
+    with panel:
+        st.markdown(f"**:material/tune: {t('house_panel_title')}**")
+        time_slot = st.container(key="house_time_slot")   # Uhr und Zeitschieber: läuft im Live-Teil mit
+        playing = _player()
+        mode = st.segmented_control(t("house_color_by"), ["now", "forecast"], default="now",
+                                    format_func=lambda m: t(f"house_mode_{m}_short"), key="house_mode") or "now"
+        display = st.segmented_control(t("house_display"), ["color", "height"], default="color",
+                                       format_func=lambda d: t(f"house_display_{d}"), key="house_display") or "color"
+        legend_slot = st.container(key="house_legend_slot")
+        # Zusatzebenen und Simulation: standardmäßig zu, damit das Kundenhaus im Fokus bleibt
+        with st.expander(t("house_settings"), icon=":material/settings:"):
             extras = {
                 "unseen": st.toggle(t("house_show_unseen"), key="house_unseen", help=t("house_show_unseen_help")),
                 "all_rods": st.toggle(t("house_all_rods"), key="house_all_rods",
                                       help=t("house_all_rods_help", radius=int(ht.KERNEL_SIGMA_M))),
                 "other_labels": st.toggle(t("house_other_labels"), key="house_other_labels"),
             }
+            participation = st.slider(t("house_participation"), 10, 100, 45, step=5, format="%d %%",
+                                      key="house_participation", help=t("house_participation_help")) / 100
 
     houses, _ = _scene(participation)
     focus = houses.index_of_customer(customer_id)
@@ -117,15 +162,51 @@ def render_house_twins(customer_id: str) -> None:
                               format_func=lambda c: names.get(c, c)) or demo[0]
             focus = houses.index_of_customer(picked)
         _header(houses, focus, names)
+    with legend_slot:
+        _legend(names.get(houses.customer_id[focus], ""), mode, display, extras)
+
+    if side is not None:
+        with st.container(key="house_panel_script"):
+            st.html(PANEL_SCRIPT, unsafe_allow_javascript=True)
 
     live = st.fragment(run_every=PLAY_INTERVAL_S if playing else None)(_live)
-    live(participation, mode, display, extras, focus, playing)
+    live(participation, mode, display, extras, focus, playing, time_slot)
 
     with st.expander(t("house_how_title"), icon=":material/functions:"):
         st.markdown(t("house_how_body", window=int(ht.WINDOW_MIN), radius=int(ht.KERNEL_SIGMA_M),
                       horizon=int(ht.HORIZON_MIN), lead=int(ht.FORECAST_LEAD_MIN),
                       factor=f"{ht.PROTECTION_FACTOR:.1f}".replace(".", ",")))
     st.caption(t("house_source_note", source=houses.source))
+
+
+def _player() -> bool:
+    """Abspielknopf über die volle Breite, darunter eine Minute zurück, Demo-Start, eine Minute vor."""
+    playing = st.session_state.house_playing
+    st.button(t("house_pause") if playing else t("house_play"), type="primary", key="house_play_button",
+              icon=":material/pause:" if playing else ":material/play_arrow:", on_click=_toggle_play, width="stretch")
+    # Pfeile als reine Symbolknöpfe (Name per Tooltip), damit alles auch im schmalen Panel lesbar bleibt
+    back, restart, forward = st.columns([1, 1.7, 1], gap="xsmall")
+    back.button("", icon=":material/chevron_left:", key="house_prev", on_click=_step, args=(-1,),
+                help=t("house_prev_help"), width="stretch")
+    restart.button(ht.clock(DEFAULT_MINUTE), icon=":material/replay:", key="house_restart", on_click=_jump,
+                   args=(DEFAULT_MINUTE,), help=t("house_restart_help", time=ht.clock(DEFAULT_MINUTE)), width="stretch")
+    forward.button("", icon=":material/chevron_right:", key="house_next", on_click=_step, args=(1,),
+                   help=t("house_next_help"), width="stretch")
+    return playing
+
+
+def _toggle_play() -> None:
+    st.session_state.house_playing = not st.session_state.house_playing
+
+
+def _step(delta: int) -> None:
+    st.session_state.house_playing = False
+    st.session_state.house_minute = int(np.clip(st.session_state.house_minute + delta, 0, ht.DURATION_MIN))
+
+
+def _jump(minute: int) -> None:
+    st.session_state.house_playing = False
+    st.session_state.house_minute = minute
 
 
 def _header(houses: ht.Houses, i: int, names: dict[str, str]) -> None:
@@ -145,12 +226,17 @@ def _header(houses: ht.Houses, i: int, names: dict[str, str]) -> None:
 # Live-Teil (läuft beim Abspielen allein im Takt neu)
 # ------------------------------------------------------------
 
-def _live(participation: float, mode: str, display: str, extras: dict[str, bool], focus: int, playing: bool) -> None:
+def _live(participation: float, mode: str, display: str, extras: dict[str, bool], focus: int, playing: bool,
+          time_slot) -> None:
     houses, storm = _scene(participation)
     if playing:
         st.session_state.house_minute = (st.session_state.house_minute + 1) % (ht.DURATION_MIN + 1)
-    minute = st.select_slider(t("house_time"), options=list(range(ht.DURATION_MIN + 1)), key="house_minute",
-                              format_func=lambda m: t("house_clock", time=ht.clock(m)))
+    # Uhr und Zeitschieber stehen im Steuerpanel, laufen aber mit der Karte im Takt neu.
+    with time_slot:
+        st.markdown(f"#### :material/schedule: {t('house_clock', time=ht.clock(st.session_state.house_minute))}")
+        minute = st.select_slider(t("house_time"), options=list(range(ht.DURATION_MIN + 1)), key="house_minute",
+                                  format_func=lambda m: t("house_clock", time=ht.clock(m)),
+                                  label_visibility="collapsed")
     state = _state(participation, minute)
     risk = state.p_forecast if mode == "forecast" else state.p_now
     names = _names()
@@ -164,25 +250,40 @@ def _live(participation: float, mode: str, display: str, extras: dict[str, bool]
         picked = selection["selection"]["indices"]["houses"][0]
     current = picked if picked is not None else focus
 
-    map_column, card_column = st.columns([1.8, 1], gap="medium")
+    # Schlüssel house_map_area: daran richtet das Skript das Steuerpanel aus
+    map_column, card_column = st.container(key="house_map_area").columns([2.1, 1], gap="medium")
     with map_column:
         st.pydeck_chart(
             _deck(houses, storm, state, risk, display, extras, current, focus, names),
-            on_select="rerun", selection_mode="single-object", key=map_key, height=600,
+            on_select="rerun", selection_mode="single-object", key=map_key, height=720,
             alt=t("house_map_alt", city=ht.CITY),
         )
-        legend = t("house_legend", name=names.get(houses.customer_id[focus], ""))
-        legend += " · " + (t("house_legend_rods_all") if extras["all_rods"] else
-                           t("house_legend_rods_near", radius=int(ht.KERNEL_SIGMA_M)))
-        if display == "height":
-            legend += " · " + t("house_legend_height")
-        st.caption(legend)
     with card_column:
         _house_card(houses, state, current, focus, names)
 
     st.markdown(f"**:material/thunderstorm: {t('house_area_title', city=ht.CITY)}**")
     _metrics(houses, state, participation)
     _risk_table(houses, state, names)
+
+
+def _legend(name: str, mode: str, display: str, extras: dict[str, bool]) -> None:
+    """Legende im Steuerpanel: eine kurze Zeile je Symbol, Farben wie auf der Karte."""
+    scope = t("house_legend_rods_all") if extras["all_rods"] else \
+        t("house_legend_rods_near", radius=int(ht.KERNEL_SIGMA_M))
+    lines = [t("house_legend_risk", what=t(f"house_mode_{mode}"))]
+    if display == "height":
+        lines.append(t("house_legend_height"))
+    lines += [
+        t("house_legend_house", name=name),
+        t("house_legend_selected"),
+        t("house_legend_rods", scope=scope),
+        t("house_legend_reports"),
+        t("house_legend_storm", lead=int(ht.FORECAST_LEAD_MIN)),
+    ]
+    st.markdown(f"**:material/info: {t('house_legend_title')}**")
+    with st.container(gap="small", key="house_legend"):
+        for line in lines:
+            st.markdown(f":small[{line}]")   # nicht als caption: die Farben der Symbole sollen kräftig bleiben
 
 
 def _metrics(houses: ht.Houses, state: ht.LiveState, participation: float) -> None:
@@ -274,7 +375,7 @@ def _deck(houses, storm, state, risk, display, extras, current, focus, names) ->
     sensors = np.flatnonzero(houses.has_sensor & (near | extras["all_rods"]))
     rods = [{"position": [houses.lon[i], houses.lat[i]], "top": [houses.lon[i], houses.lat[i], houses.height_m[i] + 4],
              "elevation": houses.height_m[i] + 4,
-             "color": FLASH_YELLOW + [255] if i in hit_houses else SENSOR_BLUE + [255]} for i in sensors]
+             "color": FLASH_YELLOW + [255] if i in hit_houses else SENSOR_GREEN + [255]} for i in sensors]
     layers += [
         pdk.Layer("ColumnLayer", id="rods", data=rods, get_position="position", get_elevation="elevation",
                   radius=1.2, disk_resolution=6, get_fill_color=[71, 85, 105, 255]),
@@ -300,18 +401,39 @@ def _deck(houses, storm, state, risk, display, extras, current, focus, names) ->
               "color": FLASH_YELLOW + [255] if k in reported else [148, 163, 184, 200]}
              for k in state.flashes if k in reported or show_unseen]
     layers.append(pdk.Layer("PathLayer", id="bolts", data=bolts, get_path="path", get_color="color",
-                            width_min_pixels=2, get_width=2))
+                            width_min_pixels=1, width_max_pixels=3, get_width=1))
 
-    # Zugbahn: geschätzte Zellmitte jetzt und in 15 Minuten
+    # Gewitter (geschätzt aus den Meldungen): gefüllter Kreis = Kern jetzt, Ring = Position in 15 min,
+    # Pfeil = Zugrichtung, beides direkt auf der Karte beschriftet.
     if state.center_now and state.center_forecast:
-        now, then = ht.to_lonlat(houses, state.center_now), ht.to_lonlat(houses, state.center_forecast)
+        (x0, y0), (x1, y1) = state.center_now, state.center_forecast
+        now, then = ht.to_lonlat(houses, (x0, y0)), ht.to_lonlat(houses, (x1, y1))
+        arrow = [[list(now), list(then)]]
+        length = float(np.hypot(x1 - x0, y1 - y0))
+        if length > 1:
+            ux, uy = (x1 - x0) / length, (y1 - y0) / length
+            for angle in (0.45, -0.45):         # Pfeilspitze: zwei kurze Schenkel am Ende
+                c, s = np.cos(angle), np.sin(angle)
+                bx, by = x1 - 90 * (ux * c - uy * s), y1 - 90 * (ux * s + uy * c)
+                arrow.append([list(then), list(ht.to_lonlat(houses, (bx, by)))])
         layers += [
-            pdk.Layer("PathLayer", id="track", data=[{"path": [list(now), list(then)]}], get_path="path",
-                      get_color=ALLIANZ_BLUE + [200], width_min_pixels=4, get_width=6),
-            pdk.Layer("ScatterplotLayer", id="cells", data=[{"position": list(now), "fill": ALLIANZ_BLUE + [28]},
-                                                             {"position": list(then), "fill": [0, 0, 0, 0]}],
-                      get_position="position", get_fill_color="fill", get_line_color=ALLIANZ_BLUE + [200],
-                      stroked=True, filled=True, get_radius=ht.ETA_RADIUS_M, line_width_min_pixels=2),
+            pdk.Layer("ScatterplotLayer", id="cells",
+                      data=[{"position": list(now), "fill": STORM_VIOLET + [45], "line": STORM_VIOLET + [230]},
+                            {"position": list(then), "fill": [0, 0, 0, 0], "line": STORM_VIOLET + [170]}],
+                      get_position="position", get_fill_color="fill", get_line_color="line",
+                      stroked=True, filled=True, get_radius=ht.ETA_RADIUS_M, line_width_min_pixels=2,
+                      parameters=ON_TOP),
+            pdk.Layer("PathLayer", id="track", data=[{"path": p} for p in arrow], get_path="path",
+                      get_color=STORM_VIOLET + [230], width_min_pixels=4, get_width=6, cap_rounded=True,
+                      parameters=ON_TOP),
+            pdk.Layer("TextLayer", id="storm_labels",
+                      data=[{"position": list(now), "text": t("house_storm_now")},
+                            {"position": list(then), "text": t("house_storm_later", lead=int(ht.FORECAST_LEAD_MIN))}],
+                      get_position="position", get_text="text", get_size=14, size_min_pixels=13,
+                      get_color=[255, 255, 255],
+                      background=True, get_background_color=STORM_VIOLET + [235], background_padding=[6, 3],
+                      billboard=True, character_set=pdk.types.String("auto"),
+                      font_family=pdk.types.String("Source Sans Pro, sans-serif"), parameters=ON_TOP),
         ]
 
     # Beschriftung: Kundenhaus groß in Blau über der Markierung, andere Kunden klein
@@ -336,7 +458,7 @@ def _deck(houses, storm, state, risk, display, extras, current, focus, names) ->
     return pdk.Deck(
         layers=layers, map_style=MAP_STYLE,
         initial_view_state=pdk.ViewState(latitude=float(houses.lat[focus]), longitude=float(houses.lon[focus]),
-                                         zoom=FOCUS_ZOOM, pitch=55, bearing=20),
+                                         zoom=FOCUS_ZOOM, pitch=55, bearing=VIEW_BEARING),
         tooltip={"html": "<b>{title}</b><br/>{kind} · {dims}<br/>" + t("house_tooltip"),
                  "style": {"fontSize": "12px"}},
     )
@@ -359,12 +481,11 @@ def _house_card(houses: ht.Houses, state: ht.LiveState, i: int, focus: int, name
                        else t("house_card_neighbor"))
             st.button(t("house_back", name=focus_name), icon=":material/undo:", key="house_back",
                       on_click=_back_to_focus, width="stretch")
-        a, b = st.columns(2)
-        a.metric(t("house_risk_now"), _pct(state.p_now[i]), border=True)
-        b.metric(t("house_risk_forecast"), _pct(state.p_forecast[i]), border=True)
-        c, d = st.columns(2)
-        c.metric(t("house_eta"), _eta_text(state.eta_min[i]), border=True)
-        d.metric(t("house_damage"), f"{state.expected_damage_eur[i]:,.0f} €".replace(",", "."), border=True)
+        # untereinander: die Spalte neben der Karte ist für zwei Kennzahlen nebeneinander zu schmal
+        st.metric(t("house_risk_now"), _pct(state.p_now[i]), border=True)
+        st.metric(t("house_risk_forecast"), _pct(state.p_forecast[i]), border=True)
+        st.metric(t("house_eta"), _eta_text(state.eta_min[i]), border=True)
+        st.metric(t("house_damage"), f"{state.expected_damage_eur[i]:,.0f} €".replace(",", "."), border=True)
         st.caption(t("house_evidence", sensors=int(state.nearby_sensors[i]), reports=int(state.nearby_reports[i]),
                      radius=int(ht.KERNEL_SIGMA_M), window=int(ht.WINDOW_MIN)))
         if houses.has_sensor[i]:

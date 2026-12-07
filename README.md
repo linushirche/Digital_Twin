@@ -84,6 +84,10 @@ Reiter **Digital Twin → Haus-Twins 3D**.
   Karte blau mit Namensschild und zeigt seinen Haus-Twin direkt neben der Karte. Ein Klick auf ein anderes Haus zeigt
   dessen Twin, „Zurück“ führt wieder zum Kundenhaus.
 - **Darstellung:** Risiko als Farbe oder als Höhe + Farbe (Aufsatz auf dem Dach, 10 m entsprechen 5 %).
+- **Steuerpanel** links neben der Karte: erscheint erst, wenn man bis zur Karte scrollt, auf Höhe der Kartenoberkante,
+  und bleibt dann oben stehen (unter 900 px Breite normal unter der Kundenliste). Inhalt: Uhrzeit mit Zeitschieber,
+  Abspielen/Anhalten, Minute zurück/vor, Sprung auf den Demo-Start, Ansicht, Legende sowie zugeklappt Kartenebenen
+  und Teilnahmequote.
 - **Demo-Geschichte (Anna, C0021, Bismarckstraße 6):** Anna hat keinen Blitzableiter. Jonas Bauer (C0002) wohnt auf der
   Zugbahn vor ihr und hat einen. Um 17:46 melden die Blitzableiter in seiner Gegend Einschläge, für Anna kommt das
   Gewitter in Sicht; ab 17:48 liegt ihr Risiko über 5 % und der Berater kann sie warnen.
