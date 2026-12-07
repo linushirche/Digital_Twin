@@ -218,7 +218,7 @@ def report_life_event(event_type: str, event_date, new_postal: str = "", new_cit
     """Schreibt das Ereignis nach life_events.csv und passt bei Umzug die Adresse an."""
     profile = st.session_state.profile
     add_life_event(profile["customer_id"], event_type, event_date)
-    if event_type == "umzug" and new_postal and new_city:
+    if event_type == "moving_home" and new_postal and new_city:
         profile.update(postal_code=new_postal, city=new_city, federal_state=new_state or profile.get("federal_state", ""))
         save_profile_to_csv(profile)
         st.session_state.notifications = []          # Mitteilungen für den neuen Wohnort neu aufbauen

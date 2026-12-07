@@ -36,7 +36,12 @@ Die CSV-Dateien liegen in `generated_demodata/`; `load_customer()` verwendet die
 Alles in `config.toml`:
 
 - **Neue Gefahr**: Block `[hazards.xyz]` mit `base_per_month`, `avg_damage_eur`, `factors`
-- **Neues Life Event**: Block `[life_events.xyz]` mit `base_per_month`, `factors`
+- **Neues Life Event**: Block `[life_events.xyz]` mit `base_per_month`, `factors` (Prognose) und eine
+  `[[recommendations]]`-Regel, die greift, wenn das Event gemeldet wurde, z. B. `when = "recent('xyz', 365)"`.
+  Schlüssel wie in `life_events.csv`; den deutschen Namen in `models.py` (`EVENT_LABELS`) eintragen.
+  Vorhanden: `kind`, `auto`, `moving_home`, `household_change`, `new_pet`, `mobility_change`, `home_renovation`,
+  `marriage`, `retirement`; gemeldete Risikosignale `weather_risk` und `burglary_risk` (erhöhen Hochwasser bzw. Einbruch)
+  sowie `behavior_change`. Ältere Portal-Schlüssel (`umzug`, `heirat`, `hund`) werden beim Laden umgeschrieben.
 - **Neue Empfehlung**: `[[recommendations]]` mit `when` (Python-Ausdruck) und `text` (f-String)
 - **Zahlen oder Texte ändern**: direkt im Block
 
@@ -64,6 +69,26 @@ python generate_demodata.py --target 500 --seed 7 --output generated_demodata_50
 Der Dashboard-Bestand bleibt unverändert, bis die drei erzeugten CSVs nach einer Sicherung in `generated_demodata/` übernommen werden. Einzelne Kunden können mit `load_customer(..., folder=...)` aus der Ausgabe geladen werden; die bestehende Twin-Ähnlichkeitssuche verwendet jedoch weiterhin den Standardordner.
 
 Zusätzliche Quelldateien wie `incidents.csv` werden unverändert kopiert, nicht hochgerechnet. Die Daten eignen sich für UI-Demos und Tests, nicht als repräsentative Bevölkerung oder zum Validieren von Risikoprognosen. Eine räumliche Noise-Map wäre erst für gezielt simulierte regionale Risikofelder sinnvoll.
+
+## Haus-Twins mit digitalem Blitzableiter (Demo Erlangen)
+
+`house_twins.py` macht aus echten Gebäudegrundrissen (OpenStreetMap, `generated_demodata/erlangen_buildings.json`)
+Haus-Twins als 3D-Quader und berechnet ein Live-Blitzrisiko für ein simuliertes Gewitter. Anzeige im Dashboard:
+Reiter **Digital Twin → Haus-Twins 3D**.
+
+- **Quader:** Länge und Breite aus dem Grundriss, Höhe aus den Geschossen (Kundendaten aus `houses.csv`, sonst OSM, sonst Annahme).
+- **Fangfläche nach IEC 62305-2** aus L × B × H: so gehen die Hausmaße ins Risiko ein.
+- **Digitaler Blitzableiter:** meldet Einschläge ins eigene Haus. Aus den Meldungen im Umkreis entsteht für jedes Haus
+  eine Live-Dichte, daraus die Einschlag-Wahrscheinlichkeit und über die Zugbahn eine Prognose.
+- **Kundenbezug:** Der Reiter zeigt oben, wessen Haus wir ansehen (der Kunde aus dem Dashboard), markiert es auf der
+  Karte blau mit Namensschild und zeigt seinen Haus-Twin direkt neben der Karte. Ein Klick auf ein anderes Haus zeigt
+  dessen Twin, „Zurück“ führt wieder zum Kundenhaus.
+- **Darstellung:** Risiko als Farbe oder als Höhe + Farbe (Aufsatz auf dem Dach, 10 m entsprechen 5 %).
+- **Demo-Geschichte (Anna, C0021, Bismarckstraße 6):** Anna hat keinen Blitzableiter. Jonas Bauer (C0002) wohnt auf der
+  Zugbahn vor ihr und hat einen. Um 17:46 melden die Blitzableiter in seiner Gegend Einschläge, für Anna kommt das
+  Gewitter in Sicht; ab 17:48 liegt ihr Risiko über 5 % und der Berater kann sie warnen.
+- Alle Annahmen stehen als Konstanten oben in `house_twins.py`. Test: `python house_twins.py`.
+- Grundrisse neu laden (anderer Ausschnitt): `python tools/fetch_osm_buildings.py --bbox S W N E`. Daten © OpenStreetMap-Mitwirkende, ODbL.
 
 ## Nicht im Scope
 Kein ML, kein LLM in der Entscheidung. Faktoren sind geschätzt, nicht kalibriert.

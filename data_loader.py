@@ -2,7 +2,7 @@ import csv
 from datetime import date
 from pathlib import Path
 
-from models import Customer, House, Incident, IoT, LifeEvent, Person
+from models import Customer, House, Incident, IoT, LifeEvent, Person, canonical_event
 
 
 DATA_FOLDER = Path(__file__).parent / "generated_demodata"
@@ -51,7 +51,7 @@ def load_customer(
         if row["Customer_ID"] == customer_id
     )
     life_events = [
-        LifeEvent(row["event_type"], date.fromisoformat(row["event_date"]))
+        LifeEvent(canonical_event(row["event_type"]), date.fromisoformat(row["event_date"]))
         for row in _read_rows(folder / "life_events.csv")
         if row["customer_id"] == customer_id
     ]

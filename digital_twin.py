@@ -13,6 +13,7 @@ from models import (
     RegionalTrend,
     Risk,
     SimilarityPrediction,
+    event_label,
 )
 import forecast as _forecast
 import similarity as _similarity
@@ -42,6 +43,11 @@ class DigitalTwin:
     def days_since(self, event_type: str) -> int | None:
         dates = [event.date for event in self.customer.life_events if event.type == event_type]
         return (TODAY - max(dates)).days if dates else None
+
+    def recent(self, event_type: str, days: int) -> bool:
+        """True, wenn das Life Event in den letzten `days` Tagen gemeldet wurde."""
+        since = self.days_since(event_type)
+        return since is not None and since < days
 
     # ---- Schadenfälle (incidents.csv) ----
     CLAIM_LABELS = {"burglary": "Einbruch", "attempted_burglary": "Einbruchsversuch", "theft": "Diebstahl",
@@ -115,7 +121,7 @@ class DigitalTwin:
         similar = self.similar_events()
         trends = self.regional_trends()
         if not recs:
-            weak = [f"{p.event}: {p.p_12m:.0%} laut ähnlichen Kunden" for p in similar.values() if p.p_12m >= 0.5]
+            weak = [f"{event_label(p.event)}: {p.p_12m:.0%} laut ähnlichen Kunden" for p in similar.values() if p.p_12m >= 0.5]
             return NextBestAction(
                 "none", "Keine Aktion", "", "none", "Nächste Prüfung in 90 Tagen", 0.8,
                 "Keine Deckungslücke, kein erhöhtes Risiko und kein aktuelles Life Event erkannt.",
@@ -134,7 +140,7 @@ class DigitalTwin:
         # 1. Life Events als Fakt
         recent = [e for e in self.customer.life_events if (TODAY - e.date).days <= 365]
         for e in sorted(recent, key=lambda e: e.date, reverse=True)[:2]:
-            signals.append(f"Life Event {e.type} am {e.date:%d.%m.%Y}")
+            signals.append(f"Life Event {event_label(e.type)} am {e.date:%d.%m.%Y}")
             if top.category == "cross_sell":
                 confidence = 0.9
         # 2. Treiber der zugehörigen Gefahr
@@ -145,7 +151,7 @@ class DigitalTwin:
         for ev, pred in similar.items():
             hits = [n["id"] for n in pred.neighbors if n["had_event"]]
             if pred.p_12m >= 0.5:
-                signals.append(f"{len(hits)} von {len(pred.neighbors)} ähnlichen Kunden hatten {ev} ({', '.join(hits[:3])})")
+                signals.append(f"{len(hits)} von {len(pred.neighbors)} ähnlichen Kunden hatten {event_label(ev)} ({', '.join(hits[:3])})")
                 confidence = min(1.0, confidence + 0.05)
         # 4. Regionaler Trend
         for metric, tr in trends.items():
@@ -195,6 +201,8 @@ class DigitalTwin:
             "days_ago": lambda value: (TODAY - value).days,
             "has": self.has,
             "days_since": self.days_since,
+            "recent": self.recent,
+            "event_label": event_label,
             "risk": lambda hazard: self._evaluate(self.config["hazards"][hazard])[0],
             "event_p": lambda event: self._evaluate(self.config["life_events"][event])[0],
             "drivers": lambda hazard: list(

@@ -48,6 +48,35 @@ class IoT:
         return sum(1 for alarm in self.alarms if (TODAY - alarm).days < days)
 
 
+# Life-Event-Typen aus life_events.csv (Schlüssel wie in der CSV) mit deutschem Anzeigenamen.
+# Echte Lebensereignisse und gemeldete Risikosignale (weather_risk, burglary_risk, behavior_change).
+EVENT_LABELS = {
+    "kind": "Geburt eines Kindes",
+    "auto": "Autokauf",
+    "moving_home": "Umzug",
+    "household_change": "Haushalt verändert",
+    "new_pet": "Haustier angeschafft",
+    "weather_risk": "Unwetterrisiko gemeldet",
+    "burglary_risk": "Einbruchrisiko gemeldet",
+    "mobility_change": "Mobilität verändert",
+    "behavior_change": "Gewohnheiten verändert",
+    "home_renovation": "Renovierung",
+    "marriage": "Heirat",
+    "retirement": "Ruhestand",
+    "ebike": "E-Bike gekauft",
+}
+# Ältere Schlüssel (frühere Portal-Version) -> Schlüssel der CSV
+EVENT_ALIASES = {"umzug": "moving_home", "heirat": "marriage", "hund": "new_pet"}
+
+
+def canonical_event(event_type: str) -> str:
+    return EVENT_ALIASES.get(event_type, event_type)
+
+
+def event_label(event_type: str) -> str:
+    return EVENT_LABELS.get(canonical_event(event_type), event_type)
+
+
 @dataclass
 class LifeEvent:
     type: str

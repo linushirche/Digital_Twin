@@ -175,6 +175,10 @@ CATALOG: dict[str, Product] = {p.id: p for p in [
             "Ihr Hausrat deckt Fahrraddiebstahl nur bis 1.500 €.",
             ("Diebstahl rund um die Uhr", "Akku- und Elektronikschäden", "Pannenhilfe"),
             "ab 6,50 € pro Monat"),
+    Product("tierhalter", "Tierhalterhaftpflicht & Tier-OP-Schutz", "pets", "cross_sell",
+            "Schäden durch Ihr Tier zahlen Sie sonst selbst, Operationen beim Tierarzt sind teuer.",
+            ("Personen-, Sach- und Vermögensschäden", "OP-Kosten bis 5.000 €", "Auch für Hunde und Pferde"),
+            "ab 4,90 € pro Monat"),
     Product("nachhaltig", "Nachhaltige Altersvorsorge", "eco", "cross_sell",
             "Ihnen ist Nachhaltigkeit wichtig – das geht auch bei der Vorsorge.",
             ("Fonds mit Nachhaltigkeitsfokus", "Flexible Beiträge", "Transparente Berichte"),
@@ -186,6 +190,11 @@ TWIN_PRODUCTS = {
     "Familienhaftpflicht": "familienhaftpflicht", "Elementarbaustein": "elementar",
     "Rauchmelder prüfen": "rauchmelder", "Wassersensor anbieten": "wassersensor",
     "Hausrat-Summe bald prüfen": "hausrat_check", "Kfz-Versicherung": "kfz",
+    "Umzugs-Check": "hausrat_check",
+    # aus den weiteren Life Events
+    "Haushalts-Check": "hausrat_check", "Versicherungssumme nach Renovierung": "hausrat_check",
+    "Partnertarif und Hinterbliebenenschutz": "familienhaftpflicht", "Tierhalterhaftpflicht": "tierhalter",
+    "Unwetter-Vorsorge": "elementar", "Mobilitäts-Check": "fahrrad",
 }
 
 

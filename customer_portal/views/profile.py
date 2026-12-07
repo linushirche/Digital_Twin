@@ -194,7 +194,7 @@ def _life_events(profile: dict) -> None:
         with st.form("form_event"):
             event_date = st.date_input("Wann?", TODAY, max_value=TODAY, format="DD.MM.YYYY", key="ev_date")
             new_postal = new_city = new_state = ""
-            if event_type == "umzug":
+            if event_type == "moving_home":
                 c1, c2 = st.columns([1, 2])
                 new_postal = c1.text_input("Neue PLZ *", key="ev_postal")
                 new_city = c2.text_input("Neuer Ort *", key="ev_city")
@@ -205,7 +205,7 @@ def _life_events(profile: dict) -> None:
             submitted = save_col.form_submit_button("Speichern", type="primary", icon=":material/check:")
             cancel_col.form_submit_button("Abbrechen", on_click=lambda: st.session_state.update(event_form_open=False))
         if submitted:
-            if event_type == "umzug" and (not re.fullmatch(r"\d{5}", new_postal.strip()) or not new_city.strip()):
+            if event_type == "moving_home" and (not re.fullmatch(r"\d{5}", new_postal.strip()) or not new_city.strip()):
                 st.error("Für einen Umzug bitte neue PLZ (5 Ziffern) und Ort angeben.")
             else:
                 report_life_event(event_type, event_date, new_postal.strip(), new_city.strip(), new_state)

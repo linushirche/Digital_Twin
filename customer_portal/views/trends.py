@@ -225,7 +225,7 @@ def _place_check(profile: dict, home: dict) -> None:
 
 def _prefill_move(there_profile: dict) -> None:
     """Öffnet das Ereignisformular im Profil mit dem gewählten Ort vorausgefüllt."""
-    st.session_state.update(event_form_open=True, ev_type="umzug", ev_postal=there_profile["postal_code"],
+    st.session_state.update(event_form_open=True, ev_type="moving_home", ev_postal=there_profile["postal_code"],
                             ev_city=there_profile["city"], ev_state=there_profile.get("federal_state", ""))
     navigate("profile")
 

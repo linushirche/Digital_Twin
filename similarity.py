@@ -25,7 +25,9 @@ def all_customers() -> dict[str, Customer]:
         _customers_cache.update(stamp=stamp, customers=load_all_customers())
     return _customers_cache["customers"]
 
-EVENT_TYPES = ["kind", "auto", "umzug"]
+# Echte Lebensereignisse (keine gemeldeten Risikosignale), für die ähnliche Kunden eine Prognose liefern
+EVENT_TYPES = ["kind", "auto", "moving_home", "household_change", "new_pet", "mobility_change",
+               "home_renovation", "marriage", "retirement"]
 WINDOW_DAYS = 730   # Demo-Daten: nur 1 Event pro Kunde, daher 24 Monate; bei echten Daten 365
 
 FEATURES = {                                   # Merkmal: (Typ, Gewicht)
@@ -95,6 +97,6 @@ if __name__ == "__main__":
     c = all_customers()[cid]
     print(f"{cid}: {c.person.age} J., {c.person.relationship_status}, {c.person.city}, {c.house.building_type}\n")
     for ev, p in predict_events(cid).items():
-        print(f"{ev.upper():5} in 12 Monaten: {p.p_12m:.0%}")
+        print(f"{ev.upper():16} in 12 Monaten: {p.p_12m:.0%}")
         for n in p.neighbors:
             print(f"   {n['id']}  Ähnlichkeit {n['similarity']:.2f}  {'ja, ' + n['date'] if n['had_event'] else 'nein'}")

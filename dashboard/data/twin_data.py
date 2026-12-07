@@ -20,7 +20,7 @@ sys.path.append(str(PROJECT_ROOT))
 from dataclasses import asdict  # noqa: E402
 from data_loader import display_name, load_all_customers, salutation  # noqa: E402
 from digital_twin import DigitalTwin  # noqa: E402
-from models import TODAY  # noqa: E402
+from models import EVENT_LABELS as TWIN_EVENT_LABELS, TODAY  # noqa: E402
 from models import Customer as TwinCustomer  # noqa: E402
 
 CONFIG_PATH = PROJECT_ROOT / "config.toml"
@@ -33,12 +33,13 @@ BUILDING_TYPES = {
     "detached_house": "Einfamilienhaus",
 }
 FINANCES = {"low": "niedrig", "medium": "mittel", "high": "hoch"}
-EVENT_LABELS = {
-    "kind": ("Geburt eines Kindes", "heart"),
-    "auto": ("Autokauf", "target"),
-    "ebike": ("E-Bike-Kauf", "bike"),
-    "umzug": ("Umzug", "house"),
+# Life Event -> (Anzeigename, Symbol); Namen zentral in models.py
+EVENT_ICONS = {
+    "kind": "heart", "auto": "target", "ebike": "bike", "moving_home": "house", "household_change": "home",
+    "new_pet": "heart", "weather_risk": "cloud_rain", "burglary_risk": "shield", "mobility_change": "map_pin",
+    "behavior_change": "user", "home_renovation": "building", "marriage": "users", "retirement": "calendar",
 }
+EVENT_LABELS = {key: (label, EVENT_ICONS.get(key, "calendar")) for key, label in TWIN_EVENT_LABELS.items()}
 URGENCY = {1: "Diese Woche", 2: "Diesen Monat", 3: "Bei Gelegenheit"}
 CLAIM_LABELS = {"burglary": "Einbruch", "attempted_burglary": "Einbruchsversuch", "theft": "Diebstahl",
                 "bicycle_theft": "Fahrraddiebstahl", "vehicle_theft": "Kfz-Diebstahl", "fire": "Brand",
@@ -58,6 +59,14 @@ PRODUCT_COVERAGE = {
     "Einbruchschutz ansprechen": "hausrat",
     "Abgelehnten Schadenfall nachfassen": "hausrat",
     "Fahrradbaustein": "hausrat",
+    "Haushalts-Check": "hausrat",
+    "Versicherungssumme nach Renovierung": "hausrat",
+    "Einbruchschutz-Beratung": "hausrat",
+    "Unwetter-Vorsorge": "elementar",
+    "Partnertarif und Hinterbliebenenschutz": "haftpflicht",
+    "Tierhalterhaftpflicht": "haftpflicht",
+    "Mobilitäts-Check": "kfz",
+    # Ruhestands-Check und Bedarfsgespräch gehören zu keiner der vier Sparten: nur Kundenkarte und nächste Handlung
 }
 PRODUCT_ICONS = {
     "Familienhaftpflicht": "heart",
@@ -70,15 +79,24 @@ PRODUCT_ICONS = {
     "Einbruchschutz ansprechen": "shield",
     "Abgelehnten Schadenfall nachfassen": "heart",
     "Fahrradbaustein": "bike",
+    "Haushalts-Check": "home",
+    "Versicherungssumme nach Renovierung": "building",
+    "Einbruchschutz-Beratung": "shield",
+    "Unwetter-Vorsorge": "cloud_rain",
+    "Partnertarif und Hinterbliebenenschutz": "users",
+    "Tierhalterhaftpflicht": "shield",
+    "Mobilitäts-Check": "map_pin",
+    "Ruhestands-Check": "calendar",
+    "Bedarfsgespräch": "message",
 }
 # Sparte: (Bezeichnung, Symbol, Gefahren aus config.toml, Life Events aus config.toml)
 COVERAGES = {
-    "hausrat": ("Hausrat", "house", ["feuer", "leitungswasser"], ["umzug"]),
+    "hausrat": ("Hausrat", "house", ["feuer", "leitungswasser", "einbruch"], ["moving_home", "household_change", "home_renovation"]),
     "elementar": ("Elementar", "waves", ["hochwasser"], []),
-    "haftpflicht": ("Haftpflicht", "shield", [], ["kind"]),
-    "kfz": ("Kfz", "target", [], ["auto", "ebike"]),
+    "haftpflicht": ("Haftpflicht", "shield", [], ["kind", "marriage", "new_pet"]),
+    "kfz": ("Kfz", "target", [], ["auto", "ebike", "mobility_change"]),
 }
-HAZARD_ICONS = {"feuer": "warning", "hochwasser": "waves", "leitungswasser": "building"}
+HAZARD_ICONS = {"feuer": "warning", "hochwasser": "waves", "leitungswasser": "building", "einbruch": "shield"}
 SOURCES = ["Kundendaten", "Gebäudedaten", "Life Events", "Schadenhistorie"]
 
 

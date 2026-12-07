@@ -42,6 +42,7 @@ Alternativ mit [uv](https://docs.astral.sh/uv/):
 | `components/customer_list.py` | Priorisierte, klickbare Kundenkarten |
 | `components/customer_detail.py` | Profil, Empfehlung, Gesprächsvorbereitung, Absicherung, Timeline |
 | `components/coverage_detail.py` | Versicherungsdetailseite: Kennzahlen, Content Enrichment, Begründung, offene Informationen, Handlungsempfehlung |
+| `components/house_view.py` | Reiter „Haus-Twins 3D“: Gebäude in Erlangen als 3D-Quader (pydeck), Kundenhaus hervorgehoben, digitale Blitzableiter, Live-Risiko und Prognose; Logik in `../house_twins.py` |
 | `components/ui.py` | Symbole (Inline-SVG), HTML-Ausgabe, Statusanzeige |
 | `i18n.py` | Sprachumschaltung Deutsch/Englisch: `t()` für Oberflächentexte, `tr()` für Datentexte |
 | `data/translations_en.py` | Englische Übersetzungen der Mockdaten (Deutsch bleibt die Quelle) |

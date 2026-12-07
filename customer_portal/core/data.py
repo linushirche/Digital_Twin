@@ -23,6 +23,7 @@ import sys as _sys
 if str(ROOT) not in _sys.path:
     _sys.path.insert(0, str(ROOT))
 from data_loader import display_name  # noqa: E402  (gleiche Klarnamen wie im Berater-Dashboard)
+from models import canonical_event, event_label  # noqa: E402  (gleiche Life-Event-Typen wie im Twin)
 
 # Stichtag des Prototyps; identisch mit TODAY in models.py.
 TODAY = date(2026, 10, 23)
@@ -202,8 +203,13 @@ def save_profile_to_csv(profile: dict) -> None:
     st.cache_data.clear()   # Twin-Ergebnisse und CSV-Caches neu berechnen
 
 
-EVENT_LABELS = {"umzug": "Umzug", "kind": "Geburt eines Kindes", "auto": "Autokauf", "hund": "Hund angeschafft",
-                "heirat": "Heirat", "ebike": "E-Bike gekauft"}
+# Ereignisse, die Kundinnen und Kunden selbst melden können (Schlüssel wie in life_events.csv).
+# Gemeldete Risikosignale (weather_risk, burglary_risk, behavior_change) kommen aus anderen Quellen.
+EVENT_LABELS = {"moving_home": "Umzug", "kind": "Geburt eines Kindes", "auto": "Autokauf", "ebike": "E-Bike gekauft",
+                "new_pet": "Haustier angeschafft", "marriage": "Heirat",
+                "household_change": "Haushalt verändert (z. B. Zusammenziehen, Trennung)",
+                "home_renovation": "Renovierung", "mobility_change": "Mobilität verändert (z. B. Auto abgeschafft)",
+                "retirement": "Ruhestand"}
 FEDERAL_STATES = ["Baden-Württemberg", "Bayern", "Berlin", "Brandenburg", "Bremen", "Hamburg", "Hessen",
                   "Mecklenburg-Vorpommern", "Niedersachsen", "Nordrhein-Westfalen", "Rheinland-Pfalz", "Saarland",
                   "Sachsen", "Sachsen-Anhalt", "Schleswig-Holstein", "Thüringen"]
@@ -212,7 +218,7 @@ FEDERAL_STATES = ["Baden-Württemberg", "Bayern", "Berlin", "Brandenburg", "Brem
 def life_events_of(customer_id: str) -> list[dict]:
     """Gemeldete Lebensereignisse eines Kunden aus life_events.csv, neueste zuerst."""
     rows = [r for r in _read_csv("life_events.csv") if r["customer_id"] == customer_id]
-    return sorted(({"type": r["event_type"], "label": EVENT_LABELS.get(r["event_type"], r["event_type"]),
+    return sorted(({"type": canonical_event(r["event_type"]), "label": event_label(r["event_type"]),
                     "date": date.fromisoformat(r["event_date"])} for r in rows), key=lambda e: e["date"], reverse=True)
 
 

@@ -12,6 +12,7 @@ import plotly.graph_objects as go
 import streamlit as st
 from plotly.subplots import make_subplots
 
+from components.house_view import render_house_twins
 from components.region_view import render_region_view
 from components.ui import esc, icon, render_html
 from data.twin_data import get_customers
@@ -20,6 +21,7 @@ from state import select_customer
 
 sys.path.append(str(Path(__file__).resolve().parents[2]))
 from twin_comparison import Portfolio, build_portfolio, damage_rank, nearest, percentile  # noqa: E402
+from models import event_label  # noqa: E402
 
 HIGHLIGHT = "#003781"
 BUILDING_TYPES = {
@@ -60,25 +62,33 @@ def render_twin_comparison(customer_id: str) -> None:
         _render_kpis(portfolio, customer_id, neighbors, names)
 
     with st.container(key="twin_sections"):
-        profile, regional, similar = st.tabs([
+        # on_change="rerun": nur der offene Reiter wird berechnet (die 3D-Karte und die Heatmap sind teuer).
+        profile, regional, similar, houses = st.tabs([
             f":material/monitoring: {t('twin_profile_tab')}",
             f":material/map: {t('twin_region_tab')}",
             f":material/groups: {t('twin_similar_tab')}",
-        ])
-        with profile:
-            st.caption(t("twin_position_note"))
-            st.plotly_chart(
-                _position_chart(portfolio, customer_id, names[customer_id]), width="stretch", key="twin_position_chart",
-                theme=None, config={"displayModeBar": False, "scrollZoom": False},
-            )
-        with regional:
-            render_region_view(customer_id)
-        with similar:
-            render_html(
-                f'<div class="c360-twin-section-title"><h4>{esc(t("twin_neighbors"))}</h4>'
-                f'<span>{esc(t("twin_neighbor_count", n=len(neighbors)))}</span></div>'
-            )
-            _render_neighbors(portfolio, neighbors, names)
+            f":material/location_city: {t('twin_houses_tab')}",
+        ], key="twin_section", on_change="rerun")
+        if profile.open:
+            with profile:
+                st.caption(t("twin_position_note"))
+                st.plotly_chart(
+                    _position_chart(portfolio, customer_id, names[customer_id]), width="stretch",
+                    key="twin_position_chart", theme=None, config={"displayModeBar": False, "scrollZoom": False},
+                )
+        if regional.open:
+            with regional:
+                render_region_view(customer_id)
+        if similar.open:
+            with similar:
+                render_html(
+                    f'<div class="c360-twin-section-title"><h4>{esc(t("twin_neighbors"))}</h4>'
+                    f'<span>{esc(t("twin_neighbor_count", n=len(neighbors)))}</span></div>'
+                )
+                _render_neighbors(portfolio, neighbors, names)
+        if houses.open:
+            with houses:
+                render_house_twins(customer_id)
 
 
 def _render_kpis(portfolio: Portfolio, customer_id: str, neighbors: list[tuple[str, float]], names: dict[str, str]) -> None:
@@ -200,7 +210,7 @@ def _render_neighbors(portfolio: Portfolio, neighbors: list[tuple[str, float]], 
                 "Ort": snapshot.city or "–",
                 "Alter": snapshot.age_group,
                 "Gebäude": BUILDING_TYPES.get(snapshot.building_type, snapshot.building_type),
-                "Life Events": ", ".join(snapshot.life_events) or "–",
+                "Life Events": ", ".join(event_label(e) for e in snapshot.life_events) or "–",
                 "Top-Empfehlung": snapshot.top_recommendation or "–",
                 **{m: f"{snapshot.metrics[m]:.0%}" for m in metrics},
             }
