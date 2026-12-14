@@ -50,9 +50,7 @@ class IoT:
         return sum(1 for alarm in self.alarms if (TODAY - alarm).days < days)
 
 
-# Life-Event-Typen aus life_events.csv (Schlüssel wie in der CSV); Anzeigenamen in texts.toml [engine.event].
-# Echte Lebensereignisse und gemeldete Risikosignale (weather_risk, burglary_risk, behavior_change).
-EVENT_LABELS = {key: entry["de"] for key, entry in texts.section("engine.event").items()}   # deutsch, für Altcode
+# Life-Event-Typen wie in life_events.csv, Anzeigenamen in texts.toml [engine.event].
 # Ältere Schlüssel (frühere Portal-Version) -> Schlüssel der CSV
 EVENT_ALIASES = {"umzug": "moving_home", "heirat": "marriage", "hund": "new_pet"}
 

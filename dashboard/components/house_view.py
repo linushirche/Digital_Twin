@@ -9,21 +9,17 @@ oder als Höhe + Farbe. Ein Klick auf ein anderes Haus öffnet dessen Twin neben
 """
 from __future__ import annotations
 
-import sys
-from pathlib import Path
-
 import numpy as np
 import pandas as pd
 import pydeck as pdk
 import streamlit as st
 
-from data.twin_data import get_customers
+from data.twin_data import customer_names
 from i18n import lang, t
 
-sys.path.append(str(Path(__file__).resolve().parents[2]))
-import house_twins as ht  # noqa: E402
-import texts  # noqa: E402
-import sensor_feed  # noqa: E402
+import house_twins as ht
+import sensor_feed
+import texts
 
 # Farben je Risikostufe (niedrig, erhöht, hoch, sehr hoch); Stufe steht zusätzlich im Tooltip und in der Tabelle.
 # Risiko: unter 1 % neutral, darüber eine einzige warme Skala (ohne Gelb, damit nichts mit dem Einschlag verwechselt wird)
@@ -86,10 +82,6 @@ def _state(participation: float, minute: int, stamp: float) -> ht.LiveState:
     return ht.live_state(houses, _reports(participation, stamp), minute, truth=storm)
 
 
-def _names() -> dict[str, str]:
-    return {customer.id: customer.name for customer in get_customers()}
-
-
 def _address(address: str) -> str:
     """Adresse aus den Gebäudedaten; fehlt sie, der Hinweis in der aktiven Sprache."""
     return t("house_address_unknown") if address == ht.UNKNOWN_ADDRESS else address
@@ -124,7 +116,7 @@ def render_house_twins(customer_id: str) -> None:
     Ohne Steuerpanel: das Gewitter läuft ab DEFAULT_MINUTE von selbst, dann in Schleife über den Zeitraum der
     Meldungsdatei (_loop); aktuelles Risiko als Farbe.
     """
-    names = _names()
+    names = customer_names()
     header = st.container(key="house_header")
     participation = DEFAULT_PARTICIPATION
 
@@ -250,7 +242,7 @@ def _map_live(participation: float, focus: int) -> None:
     # Karte füllt die Spalte bis zur Unterkante des Haus-Twins daneben (Mindesthöhe per CSS)
     with st.container(height="stretch", key="house_map_box"):
         st.pydeck_chart(
-            _deck(houses, reports, state, frame, _current(focus), focus, _names()),
+            _deck(houses, reports, state, frame, _current(focus), focus, customer_names()),
             on_select="rerun", selection_mode="single-object", key=_map_key(focus), height="stretch",
             alt=t("house_map_alt", city=ht.CITY),
         )
@@ -279,7 +271,7 @@ def _card_live(participation: float, focus: int) -> None:
     """Haus-Twin des Kunden oder des angeklickten Hauses, im Minutentakt."""
     houses, _ = _scene(participation)
     state = _state(participation, st.session_state.house_minute, _feed_stamp(participation))
-    _house_card(houses, state, _current(focus), focus, _names())
+    _house_card(houses, state, _current(focus), focus, customer_names())
 
 
 def _area_live(participation: float) -> None:
@@ -287,7 +279,7 @@ def _area_live(participation: float) -> None:
     houses, _ = _scene(participation)
     stamp = _feed_stamp(participation)
     minute = st.session_state.house_minute
-    state, names = _state(participation, minute, stamp), _names()
+    state, names = _state(participation, minute, stamp), customer_names()
     st.markdown(f"**:material/thunderstorm: {t('house_area_title', city=ht.CITY)}**")
     _metrics(houses, state, participation)
     _feed(houses, _reports(participation, stamp), minute, names)

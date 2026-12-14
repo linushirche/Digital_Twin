@@ -56,10 +56,6 @@ def regions() -> list[str]:
     return sorted(s for s in states if s)
 
 
-def customers_in(region: str) -> list[str]:
-    return [cid for cid, c in (_customers or load_all_customers()).items() if c.person.federal_state == region]
-
-
 # ---------- 1. Historie: Grundlinie + echte Vorfälle ----------
 def history(metric: str, region: str) -> np.ndarray:
     global _incidents

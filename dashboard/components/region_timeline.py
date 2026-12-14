@@ -1,4 +1,4 @@
-"""Centered timeline with separate scales for history and forecast."""
+"""Zeitachse der Regionalansicht: Verlauf und Prognose als Kurve mit Monatsregler (eigene HTML/CSS/JS-Komponente)."""
 
 import streamlit as st
 import streamlit.components.v2 as components
@@ -145,7 +145,7 @@ def _store_month() -> None:
     st.session_state.region_step = int(st.session_state.region_timeline_control["month"])
 
 
-def render_timeline(labels: dict[str, str], values: dict[str, float]) -> int:
+def render_region_timeline(labels: dict[str, str], values: dict[str, float]) -> int:
     month = int(st.session_state.get("region_step", 0))
     baseline = values["0"]
     value_labels = {}

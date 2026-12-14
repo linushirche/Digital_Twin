@@ -4,19 +4,15 @@ für das Bundesland des ausgewählten Kunden. Karte und Daten kommen aus geo_hea
 """
 from __future__ import annotations
 
-import sys
-from pathlib import Path
-
 import streamlit as st
 
-from components.region_timeline import render_timeline
+from components.region_timeline import render_region_timeline
 from i18n import lang, t
 
-sys.path.append(str(Path(__file__).resolve().parents[2]))
-from data_loader import load_customer  # noqa: E402
-from geo_heatmap import HEAT_RANGE_CONTRAST, METRIC_DISASTERS, METRIC_GROUPS, heat_points_for_step, load_disasters_df, load_incidents_df, render_heatmap  # noqa: E402
-import forecast as fc  # noqa: E402
-import texts  # noqa: E402
+import forecast as fc
+import texts
+from data_loader import load_customer
+from geo_heatmap import HEAT_RANGE_CONTRAST, METRIC_DISASTERS, METRIC_GROUPS, heat_points_for_step, load_disasters_df, load_incidents_df, render_heatmap
 
 STATE_CENTERS = {
     "Baden-Württemberg": (48.66, 9.35), "Bayern": (48.95, 11.40), "Berlin": (52.52, 13.40),
@@ -80,7 +76,7 @@ def render_region_view(customer_id: str, fullscreen: bool = False) -> None:
             phase = t("region_past") if month < 0 else t("region_now") if month == 0 else t("region_forecast")
             offset = "" if month == 0 else f" · {t('region_month_offset', n=f'{month:+d}')}"
             labels[str(month)] = f"{fc._label(fc.LAST_MONTH, month)} · {phase}{offset}"
-        step = render_timeline(labels, _intensity_series(incidents, metric, region_arg))
+        step = render_region_timeline(labels, _intensity_series(incidents, metric, region_arg))
 
     points = heat_points_for_step(incidents, metric, step, region_arg, lang=lang())
     # Naturereignisse nur, wenn sie zur Kennzahl passen (bei Einbruch keine)

@@ -16,9 +16,7 @@ import numpy as np
 
 import similarity as _similarity
 from data_loader import load_all_customers
-from digital_twin import DigitalTwin
-
-DEFAULT_CONFIG = Path(__file__).parent / "config.toml"
+from digital_twin import CONFIG_PATH, DigitalTwin
 
 
 @dataclass
@@ -71,7 +69,7 @@ def _classical_mds(similarity: np.ndarray) -> np.ndarray:
     return eigenvectors[:, top] * np.sqrt(np.maximum(eigenvalues[top], 0))
 
 
-def build_portfolio(config_path: str | Path = DEFAULT_CONFIG, folder: str | Path | None = None) -> Portfolio:
+def build_portfolio(config_path: str | Path = CONFIG_PATH, folder: str | Path | None = None) -> Portfolio:
     customers = load_all_customers(folder)
     ids = list(customers)
     twins = [DigitalTwin(customers[cid], config_path=config_path) for cid in ids]

@@ -38,11 +38,11 @@ import csv
 import json
 import zlib
 from dataclasses import dataclass
-from pathlib import Path
 
 import numpy as np
 
-DATA_FOLDER = Path(__file__).parent / "generated_demodata"
+from data_loader import DATA_FOLDER
+
 BUILDINGS_FILE = DATA_FOLDER / "erlangen_buildings.json"
 CITY = "Erlangen"
 
@@ -459,11 +459,6 @@ def heading(velocity: tuple[float, float]) -> str:
 def to_local(houses: Houses, lon: np.ndarray, lat: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """Länge/Breite in Meter vom Mittelpunkt der Demo-Umgebung."""
     return _local(lon, lat, houses.origin)
-
-
-def to_lonlat(houses: Houses, xy: tuple[float, float]) -> tuple[float, float]:
-    lon, lat = _to_lonlat(xy[0], xy[1], houses.origin)
-    return float(lon), float(lat)
 
 
 if __name__ == "__main__":

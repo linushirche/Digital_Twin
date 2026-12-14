@@ -77,7 +77,7 @@ def test_engine_speaks_both_languages():
 
     for customer in load_all_customers().values():
         for lang in texts.LANGUAGES:
-            twin = DigitalTwin(customer, config_path=str(ROOT / "config.toml"), lang=lang)
+            twin = DigitalTwin(customer, lang=lang)
             twin.recommendations()
             twin.next_best_action()
 

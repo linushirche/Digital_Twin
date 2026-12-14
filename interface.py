@@ -58,9 +58,8 @@ def main() -> None:
     except StopIteration:
         parser.error(f"Kein Kunde mit der ID {customer_id!r} gefunden.")
 
-    config_path = project_folder / "config.toml"
     events_path = project_folder / "generated_demodata" / "life_events.csv"
-    twin = DigitalTwin(customer, config_path=config_path)
+    twin = DigitalTwin(customer)
     last_modified = events_path.stat().st_mtime_ns
 
     print(f"Digital Twin für {customer_id}; überwache life_events.csv alle 2 Sekunden.")
@@ -77,7 +76,7 @@ def main() -> None:
             os.system("cls" if os.name == "nt" else "clear")
             modified = events_path.stat().st_mtime_ns
             customer = load_customer(customer_id)
-            twin = DigitalTwin(customer, config_path=config_path)
+            twin = DigitalTwin(customer)
             last_modified = modified
             print("\nÄnderung erkannt; Digital Twin aktualisiert.")
             print_predictions(twin)

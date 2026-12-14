@@ -7,25 +7,17 @@ Datenklassen wie in view_models.py, damit die Oberfläche unverändert bleibt.
 """
 from __future__ import annotations
 
-import sys
-from pathlib import Path
+from dataclasses import asdict
 
 import streamlit as st
 
+import texts
 from data.view_models import CATEGORIES, Coverage, Customer, Event, Reason, Signal
+from data_loader import DATA_FOLDER, display_name, load_all_customers, salutation
+from digital_twin import CONFIG_PATH, DigitalTwin
 from i18n import current_language
-
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
-# Projektmodule (data_loader, digital_twin) liegen oberhalb von dashboard/.
-sys.path.append(str(PROJECT_ROOT))
-from dataclasses import asdict  # noqa: E402
-from data_loader import display_name, load_all_customers, salutation  # noqa: E402
-from digital_twin import DigitalTwin  # noqa: E402
-from models import TODAY, event_label  # noqa: E402
-from models import Customer as TwinCustomer  # noqa: E402
-import texts  # noqa: E402
-
-CONFIG_PATH = PROJECT_ROOT / "config.toml"
+from models import TODAY, event_label
+from models import Customer as TwinCustomer
 
 # Life Event -> Symbol; Namen in texts.toml [engine.event]
 EVENT_ICONS = {
@@ -163,7 +155,7 @@ def _build_coverages(twin: DigitalTwin, recommendations, risks, events) -> list[
 
 
 def _build_customer(twin_customer: TwinCustomer, lang: str = texts.DEFAULT_LANGUAGE) -> tuple[tuple, Customer]:
-    twin = DigitalTwin(twin_customer, config_path=CONFIG_PATH, lang=lang)
+    twin = DigitalTwin(twin_customer, lang=lang)
     text = lambda key, **values: texts.text(f"data.text.{key}", lang, **values)  # noqa: E731
     label = lambda path, name: texts.label(path, name, lang)  # noqa: E731
     person, house = twin.person, twin.house
@@ -262,9 +254,9 @@ def _build_customer(twin_customer: TwinCustomer, lang: str = texts.DEFAULT_LANGU
     return sort_key, customer
 
 
-def _data_stamp() -> float:
-    folder = PROJECT_ROOT / "generated_demodata"
-    files = [*folder.glob("*.csv"), CONFIG_PATH, texts.TEXTS_FILE]
+def data_stamp() -> float:
+    """Jüngste Änderung an Daten, config.toml oder texts.toml: Schlüssel für alle Caches, die Twins rechnen."""
+    files = [*DATA_FOLDER.glob("*.csv"), CONFIG_PATH, texts.TEXTS_FILE]
     return max((f.stat().st_mtime for f in files), default=0.0)
 
 
@@ -283,12 +275,17 @@ def _customers(stamp: float, lang: str) -> list[Customer]:
 
 def get_customers() -> list[Customer]:
     """Alle Kunden aus ihren Digital Twins, sortiert nach Kategorie, Empfehlungspriorität und höchstem Risiko."""
-    return _customers(_data_stamp(), current_language())
+    return _customers(data_stamp(), current_language())
 
 
 def get_customer(customer_id: str) -> Customer | None:
     """Kunde anhand seiner ID oder None, falls unbekannt."""
     return next((c for c in get_customers() if c.id == customer_id), None)
+
+
+def customer_names() -> dict[str, str]:
+    """Kunden-ID -> Name, für Beschriftungen."""
+    return {customer.id: customer.name for customer in get_customers()}
 
 
 def prioritized_demo_customers(customers: list[Customer], limit: int = 5) -> list[Customer]:

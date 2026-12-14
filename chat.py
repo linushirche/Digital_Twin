@@ -25,7 +25,6 @@ from data_loader import load_customer
 from digital_twin import DigitalTwin
 from models import IoT
 
-CONFIG = Path(__file__).parent / "config.toml"
 
 
 def _load_dotenv():
@@ -101,7 +100,7 @@ def build_context(twin: DigitalTwin) -> dict:
 def ask(customer_id: str, prompt: str, history: list | None = None,
         iot: IoT | None = None, contracts: list[str] | None = None) -> str:
     """Eine Frage zu einem Kunden. history = bisherige Nachrichten für Folgefragen."""
-    twin = DigitalTwin(load_customer(customer_id, iot=iot, contracts=contracts), config_path=CONFIG)
+    twin = DigitalTwin(load_customer(customer_id, iot=iot, contracts=contracts))
     context = json.dumps(build_context(twin), default=str, ensure_ascii=False, indent=1)
 
     messages = list(history or [])
@@ -147,7 +146,7 @@ Maximal 180 Wörter. Erfinde nichts, nutze nur den Kontext. Nenne den Kunden mit
 def prepare_report(customer_id: str, lang: str = "Deutsch", iot: IoT | None = None,
                    contracts: list[str] | None = None, name: str = "") -> str:
     """Knapper Gesprächsbericht (Markdown) für den Berater, aus dem Twin-Kontext."""
-    twin = DigitalTwin(load_customer(customer_id, iot=iot, contracts=contracts), config_path=CONFIG)
+    twin = DigitalTwin(load_customer(customer_id, iot=iot, contracts=contracts))
     context = build_context(twin)
     context["next_best_action"] = asdict(twin.next_best_action())
     if name:

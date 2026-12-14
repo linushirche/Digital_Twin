@@ -1,23 +1,17 @@
 """
 Customer 360 – Beratungscockpit für Versicherungsberater (Streamlit-Prototyp).
 
-Start:  streamlit run app.py   (im Ordner dashboard/)
-
-Aufbau:
-    data/twin_data.py              Kundendaten aus den Digital Twins (Quelle: data_loader)
-    data/view_models.py            Datenmodell der Oberfläche (Dataclasses, Kategorien, Status)
-    state.py                       st.session_state und Klick-Callbacks
-    components/layout.py           CSS, Navigation, Kopfbereich
-    components/customer_list.py    priorisierte Kundenliste
-    components/customer_detail.py  Detailansicht: nächster Schritt, Twin-Ansichten Personen-Twin | Wohn-Twin
-    components/coverage_detail.py  Versicherungsdetailseite mit Prognosen und Empfehlung
-    styles/dashboard.css           Design-Tokens und Layout
+Start:  streamlit run app.py   (im Ordner dashboard/). Aufbau der Dateien: README.md im Projektordner.
 """
+import sys
 from pathlib import Path
 
 import streamlit as st
 
-from components.coverage_detail import render_coverage_page
+# Projektordner (Engine, texts.toml) importierbar machen, bevor die Komponenten geladen werden.
+sys.path.append(str(Path(__file__).resolve().parent.parent))
+
+from components.coverage_detail import render_coverage_page  # noqa: E402 (Importe brauchen den Pfad oben)
 from components.customer_detail import render_customer_detail
 from components.customer_list import render_customer_list
 from components.layout import load_css, render_header, render_sidebar

@@ -6,34 +6,24 @@ Ansicht Person, render_prognosis(..., GROUP_RISK) in der Ansicht Haus.
 """
 from __future__ import annotations
 
-import sys
-from pathlib import Path
-
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
 from components.ui import esc, icon, render_html
-from data.twin_data import get_customers
+from data.twin_data import customer_names, data_stamp
 from i18n import lang, t
 from state import select_customer
 
-sys.path.append(str(Path(__file__).resolve().parents[2]))
-from twin_comparison import Portfolio, build_portfolio, damage_rank, nearest, percentile  # noqa: E402
-from models import event_label  # noqa: E402
-import texts  # noqa: E402
+import texts
+from models import event_label
+from twin_comparison import Portfolio, build_portfolio, damage_rank, nearest, percentile
 
 HIGHLIGHT = "#003781"
 
 
-# Das Portfolio wird nur neu berechnet, wenn sich eine CSV in generated_demodata ändert
-# (vorher: alle 10 s, bei 250 Kunden ein Dauer-Lag von 40+ s).
-def _data_stamp() -> float:
-    folder = Path(__file__).resolve().parents[2] / "generated_demodata"
-    return max((f.stat().st_mtime for f in folder.glob("*.csv")), default=0.0)
-
-
+# Das Portfolio wird nur neu berechnet, wenn sich Daten, config.toml oder texts.toml ändern.
 @st.cache_data(show_spinner="Digital Twins werden berechnet …")
 def _portfolio(stamp: float) -> Portfolio:
     return build_portfolio()
@@ -50,17 +40,13 @@ def _metric_label(metric: str) -> str:
     return texts.label(path, metric, lang())
 
 
-def _names() -> dict[str, str]:
-    return {customer.id: customer.name for customer in get_customers()}
-
-
 def render_prognosis(customer_id: str, group: str) -> None:
     """Kennzahlen und Balkendiagramm einer Gruppe im Vergleich zum Bestand ("Risiko" oder "Life Event")."""
-    portfolio = _portfolio(_data_stamp())
+    portfolio = _portfolio(data_stamp())
     if customer_id not in portfolio.snapshots:
         st.info(t("not_specified"))
         return
-    names = _names()
+    names = customer_names()
     metrics = [m for m, g in portfolio.metric_groups.items() if g == group]
     with st.container(key="twin_kpis"):
         _render_kpis(portfolio, customer_id, metrics, group)
@@ -73,7 +59,7 @@ def render_prognosis(customer_id: str, group: str) -> None:
 
 def render_similar(customer_id: str) -> None:
     """Die ähnlichsten Twins als klickbare Karten, darunter alle Vergleichswerte als Tabelle."""
-    portfolio = _portfolio(_data_stamp())
+    portfolio = _portfolio(data_stamp())
     if customer_id not in portfolio.snapshots:
         st.info(t("not_specified"))
         return
@@ -82,7 +68,7 @@ def render_similar(customer_id: str) -> None:
         f'<div class="c360-twin-section-title"><h4>{esc(t("twin_neighbors"))}</h4>'
         f'<span>{esc(t("twin_neighbor_count", n=len(neighbors)))}</span></div>'
     )
-    _render_neighbors(portfolio, neighbors, _names())
+    _render_neighbors(portfolio, neighbors, customer_names())
 
 
 def _render_kpis(portfolio: Portfolio, customer_id: str, metrics: list[str], group: str) -> None:

@@ -9,7 +9,6 @@ rollierenden 12-Monats-Fenster, Zukunft = Vorfallorte gewichtet mit der Prognose
 """
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Literal
 
 import numpy as np
@@ -17,10 +16,11 @@ import pandas as pd
 import pydeck as pdk
 import streamlit as st
 
+import models
 import texts
+from data_loader import DATA_FOLDER
 
-DATA_DIR = Path(__file__).parent / "generated_demodata"
-TODAY = pd.Timestamp("2026-10-23")
+TODAY = pd.Timestamp(models.TODAY)
 
 # Einfarbige Skala (hell -> dunkel), identisch im Portal und im Dashboard.
 HEAT_RANGE = [[205, 226, 251], [158, 197, 244], [109, 167, 236], [57, 135, 229], [37, 106, 191], [16, 66, 129]]
@@ -56,7 +56,7 @@ HEAT_RANGE_CONTRAST = [[198, 219, 239], [107, 174, 214], [255, 237, 160], [254, 
 # ---------- Daten ----------
 @st.cache_data(show_spinner=False)
 def load_incidents_df() -> pd.DataFrame:
-    path = DATA_DIR / "incidents.csv"
+    path = DATA_FOLDER / "incidents.csv"
     if not path.exists():
         return pd.DataFrame()
     df = pd.read_csv(path, dtype={"postal_code": str, "customer_id": str})
@@ -68,7 +68,7 @@ def load_incidents_df() -> pd.DataFrame:
 
 @st.cache_data(show_spinner=False)
 def load_disasters_df() -> pd.DataFrame:
-    path = DATA_DIR / "disaster.csv"
+    path = DATA_FOLDER / "disaster.csv"
     if not path.exists():
         return pd.DataFrame()
     df = pd.read_csv(path)

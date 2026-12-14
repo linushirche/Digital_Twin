@@ -11,13 +11,9 @@ aktive Sprache aus st.session_state.lang (Umschalter in der Navigation).
 """
 from __future__ import annotations
 
-import sys
-from pathlib import Path
-
 import streamlit as st
 
-sys.path.append(str(Path(__file__).resolve().parents[1]))   # texts.py liegt im Projektordner
-import texts  # noqa: E402
+import texts   # im Projektordner, Pfad setzt app.py
 
 LANGUAGES = texts.LANGUAGES
 

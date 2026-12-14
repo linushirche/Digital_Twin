@@ -19,11 +19,13 @@ import forecast as _forecast
 import similarity as _similarity
 import texts
 
+CONFIG_PATH = Path(__file__).parent / "config.toml"
+
 
 class DigitalTwin:
     """Digital Twin eines Kunden. lang wählt die Sprache aller Texte (texts.toml); Deutsch ist Standard."""
 
-    def __init__(self, customer: Customer, config_path: str = "config.toml", lang: str = texts.DEFAULT_LANGUAGE):
+    def __init__(self, customer: Customer, config_path: str | Path = CONFIG_PATH, lang: str = texts.DEFAULT_LANGUAGE):
         self.customer = customer
         self.config = tomllib.loads(Path(config_path).read_text(encoding="utf-8"))
         self.lang = lang

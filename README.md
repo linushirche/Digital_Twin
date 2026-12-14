@@ -34,10 +34,35 @@ KI-Bericht und Chat brauchen eine Datei `.env` im Projektordner (nicht eingechec
 | `house_twins.py`, `sensor_feed.py` | 3D-Haus-Twins in Erlangen mit Live-Blitzrisiko, simulierte Blitzableiter-Meldungen |
 | `chat.py` | KI-Bericht und Chat (formuliert nur, entscheidet nichts) |
 | `texts.py` | liest `texts.toml` |
-| `interface.py`, `example.py` | Kommandozeile (`python interface.py C0021`) und Beispiel für jeden Engine-Aufruf |
-| `dashboard/` | Berater-Dashboard (Streamlit), Aufbau in [dashboard/README.md](dashboard/README.md) |
+| `interface.py` | Kommandozeile: Twin-Ergebnisse eines Kunden ausgeben (`python interface.py C0021`) |
+| `dashboard/` | Berater-Dashboard (Streamlit), siehe unten |
 | `customer_portal/` | Kundenportal (Streamlit), nicht Teil der Hauptdemo |
 | `tools/fetch_osm_buildings.py` | Gebäudegrundrisse für Erlangen neu laden |
+
+## Dashboard
+
+Priorisierte Kundenliste (Kundenbindung → Prävention → Deckungslücke → Cross-Sell), Kundendetail mit nächstem Schritt,
+Belegen und Gesprächsvorbereitung, darunter **Personen-Twin** und **Wohn-Twin**, Versicherungsdetailseiten.
+
+| Datei in `dashboard/` | Inhalt |
+|---|---|
+| `app.py` | Einstieg: Seite, Layout, macht den Projektordner importierbar |
+| `state.py` | `st.session_state` und Klick-Callbacks |
+| `data/twin_data.py` | baut aus den Twin-Ergebnissen die Kunden für die Oberfläche (je Sprache, gecacht) |
+| `data/view_models.py` | Datenmodell der Oberfläche (Kunde, Versicherung, Ereignis, Kategorien, Status) |
+| `components/layout.py`, `customer_list.py` | Navigation, Kopfbereich, priorisierte Kundenkarten |
+| `components/customer_detail.py` | Kundendetail mit Personen-Twin und Wohn-Twin |
+| `components/coverage_detail.py` | Versicherungsdetailseite: Kennzahlen, Wahrscheinlichkeiten, Begründung, Empfehlung |
+| `components/twin_view.py` | Prognosen im Vergleich zum Bestand, ähnlichste Twins |
+| `components/region_view.py`, `region_timeline.py` | Reiter „Regionale Risiken“: Heatmap und Zeitachse |
+| `components/house_view.py` | Reiter „Haus-Twins 3D“ (Karte, Haus-Karte, Demo-Zeitablauf) |
+| `components/ai.py`, `ui.py` | KI-Bericht und Chat, Symbole und HTML-Bausteine |
+| `i18n.py` | aktive Sprache: `t("schlüssel")` für Oberflächentexte, `tr()` für feste Begriffe |
+| `styles/dashboard.css`, `.streamlit/config.toml` | Styling, helles Theme |
+
+**Sprache:** Der Button unten in der Navigation schaltet Deutsch/Englisch. Alle Texte stehen in `texts.toml`
+(`schluessel = { de = "…", en = "…" }`): Oberflächentexte unter `[ui]`, Engine-Texte unter `[engine.*]`,
+feste Begriffe aus Code-Konstanten unter `[glossary]`. Sätze mit Zahlen sind Vorlagen mit Platzhaltern.
 
 ## Engine benutzen und erweitern
 

@@ -259,8 +259,6 @@ body.c360-reflowing [data-testid="stMain"] { opacity: 0; }
 .c360-workspace-label { color: var(--c360-muted); font-size: 0.75rem; margin-bottom: 0.45rem; }
 .c360-user small { display: block; color: var(--c360-muted); font-weight: 400; font-size: 0.75rem; }
 .c360-header-actions { display: flex; align-items: center; gap: 1.1rem; color: #334155; }
-.c360-icon-btn { display: inline-flex; padding: 0.4rem; border-radius: 50%; }
-.c360-vdivider { width: 1px; height: 36px; background: var(--c360-border); }
 .c360-user { display: inline-flex; align-items: center; gap: 0.6rem; font-weight: 600; color: var(--c360-navy); }
 .c360-user-avatar {
   display: inline-flex; align-items: center; justify-content: center;
@@ -362,7 +360,6 @@ body.c360-reflowing [data-testid="stMain"] { opacity: 0; }
   background: var(--c360-primary-soft); color: var(--c360-primary-strong);
 }
 .c360-avatar .c360-icon { width: 32px; height: 32px; }
-.c360-profile-name { color: var(--c360-navy); font-size: 1.25rem; font-weight: 700; overflow-wrap: anywhere; }
 .c360-profile-meta { color: var(--c360-muted); font-size: 0.82rem; margin-top: 0.3rem; line-height: 1.6; }
 .c360-sources { color: var(--c360-muted); font-size: 0.72rem; margin-top: 0.35rem; }
 .c360-why { font-size: 0.93rem; }
@@ -395,8 +392,6 @@ body.c360-reflowing [data-testid="stMain"] { opacity: 0; }
 .c360-reco-title { color: var(--c360-navy); font-size: 1.15rem; font-weight: 700; line-height: 1.4; overflow-wrap: anywhere; }
 .c360-reco-text { margin-top: 0.85rem; margin-left: calc(42px + 0.75rem); color: #334155; font-size: 0.88rem; line-height: 1.65; }
 .c360-reco-text span { display: block; }
-.c360-side-title { color: var(--c360-navy); font-weight: 600; font-size: 0.82rem; }
-.c360-side-text { color: #334155; font-size: 0.9rem; line-height: 1.55; margin-top: 0.35rem; }
 /* Nächster Schritt: Zeitpunkt und Konfidenz rechts, Belege und weitere Themen als Leiste darunter */
 .c360-next-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; margin: 0; }
 .c360-next-facts dt { color: var(--c360-muted); font-size: 0.75rem; font-weight: 600; }
@@ -457,7 +452,6 @@ body.c360-reflowing [data-testid="stMain"] { opacity: 0; }
 }
 .c360-guide-title { display: flex; align-items: center; gap: 0.6rem; color: var(--c360-navy); font-weight: 700; font-size: 1.1rem; }
 .c360-guide-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem 1.75rem; margin-top: 0.9rem; }
-.c360-detail-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.9rem 1.75rem; margin-top: 0.8rem; }
 .c360-label { color: var(--c360-muted); font-size: 0.8rem; font-weight: 600; margin-bottom: 0.35rem; }
 .stApp [data-testid="stMarkdownContainer"] blockquote.c360-quote {
   margin: 0; padding: 0.75rem 1rem; border-left: 3px solid var(--c360-primary);
@@ -470,7 +464,7 @@ body.c360-reflowing [data-testid="stMain"] { opacity: 0; }
   display: flex; gap: 0.55rem; align-items: flex-start; margin-top: 1rem;
   padding-top: 0.85rem; border-top: 1px solid var(--c360-border); color: #334155;
 }
-.c360-detail-grid > div, .c360-guide-grid > div { min-width: 0; overflow-wrap: break-word; }
+.c360-guide-grid > div { min-width: 0; overflow-wrap: break-word; }
 .c360-dl { margin: 0; }
 .c360-dl dt { color: var(--c360-muted); font-size: 0.85rem; }
 .c360-dl dd { margin: 0 0 0.45rem; color: var(--c360-text); font-weight: 500; }
@@ -783,8 +777,8 @@ body.c360-reflowing [data-testid="stMain"] { opacity: 0; }
   .st-key-advisor_topbar { position: static; padding: 0; }
   .c360-advisor-topbar { min-height: 24px; }
   .c360-greeting { font-size: 1.5rem; }
-  .c360-guide-grid, .c360-detail-grid { grid-template-columns: minmax(0, 1fr); }
-  .c360-profile-meta, .c360-reco-text, .c360-side-text { overflow-wrap: anywhere; }
+  .c360-guide-grid { grid-template-columns: minmax(0, 1fr); }
+  .c360-profile-meta, .c360-reco-text { overflow-wrap: anywhere; }
   [class*="st-key-reco_box_"] [data-testid="stColumn"]:last-child,
   [class*="st-key-reco_box_"] [data-testid="column"]:last-child,
   .st-key-act_side {

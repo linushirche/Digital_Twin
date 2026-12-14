@@ -7,25 +7,17 @@ die Oberfläche zeigt den regelbasierten Leitfaden.
 from __future__ import annotations
 
 import sys
-from pathlib import Path
 
 import streamlit as st
 
+import chat as _chat   # lädt .env
+from data.twin_data import data_stamp
 from i18n import t
-
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
-sys.path.append(str(PROJECT_ROOT))
-import chat as _chat  # noqa: E402  (lädt .env)
 
 
 def ai_available() -> bool:
     """True, wenn ein Anthropic- oder OpenRouter-Key gesetzt ist (siehe chat.py)."""
     return _chat.provider() is not None
-
-
-def _data_stamp() -> float:
-    folder = PROJECT_ROOT / "generated_demodata"
-    return max((f.stat().st_mtime for f in folder.glob("*.csv")), default=0.0)
 
 
 @st.cache_data(show_spinner=False)
@@ -40,7 +32,7 @@ def conversation_report(customer_id: str, lang: str, name: str) -> str | None:
     """Gecachter Gesprächsbericht; None ohne Key, Fehlertext beginnt mit __error__."""
     if not ai_available():
         return None
-    return _report(customer_id, lang, name, _data_stamp())
+    return _report(customer_id, lang, name, data_stamp())
 
 
 def chat_answer(customer_id: str, prompt: str, history: list[dict]) -> str:
