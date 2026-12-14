@@ -27,6 +27,3 @@ env/
 .DS_Store
 Thumbs.db
 desktop.ini
-
-# --- Daten: CSV-Dateien ausdrücklich behalten ---
-!*.csv

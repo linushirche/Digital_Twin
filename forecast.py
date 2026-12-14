@@ -15,6 +15,7 @@ from collections import Counter
 
 import numpy as np
 
+import texts
 from data_loader import load_all_customers, load_incidents
 
 HISTORY_MONTHS = 36
@@ -41,11 +42,18 @@ REGION_TREND = {
 
 
 def regions() -> list[str]:
-    """Bundesländer, in denen Kunden wohnen, alphabetisch."""
-    global _customers
+    """Bundesländer mit Kunden oder gemeldeten Vorfällen, alphabetisch.
+
+    Die Demo-Kunden wohnen alle in Erlangen (Bayern); die Vorfälle aus anderen Ländern halten die Deutschlandkarte
+    und die Regionaltrends trotzdem vollständig.
+    """
+    global _customers, _incidents
     if _customers is None:
         _customers = load_all_customers()
-    return sorted({c.person.federal_state for c in _customers.values() if c.person.federal_state})
+    if _incidents is None:
+        _incidents = load_incidents()
+    states = {c.person.federal_state for c in _customers.values()} | {i["region"] for i in _incidents}
+    return sorted(s for s in states if s)
 
 
 def customers_in(region: str) -> list[str]:
@@ -109,10 +117,10 @@ def trend_pct(metric: str, region: str) -> float:
     return float(12 * slope / max(y.mean(), 1e-6) * 100)
 
 
-def trend_label(metric: str, region: str) -> str:
+def trend_label(metric: str, region: str, lang: str = texts.DEFAULT_LANGUAGE) -> str:
     pct = trend_pct(metric, region)
-    word = "steigend" if pct > 5 else "fallend" if pct < -5 else "stabil"
-    return f"{word} ({pct:+.0f} %/Jahr)"
+    word = texts.text("engine.trend." + ("rising" if pct > 5 else "falling" if pct < -5 else "stable"), lang)
+    return texts.text("engine.trend.label", lang, word=word, pct=pct)
 
 
 def heatmap_frame(metric: str, step: int) -> dict[str, float]:

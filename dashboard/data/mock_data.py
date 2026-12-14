@@ -101,6 +101,8 @@ class Coverage:
     action_category: str | None = None
     action_icon: str = ""
     consent: str = "Nutzung der Vertragsdaten im Rahmen der bestehenden Kundenbeziehung."
+    # Zu welchem Twin die Sparte gehört: "person" (Haftpflicht, Kfz) oder "house" (Hausrat, Elementar).
+    area: str = "person"
 
     # Ergänzt fehlende Angaben mit Standardwerten passend zum Status, damit auch
     # Verträge ohne Auffälligkeiten eine vollständige Detailseite erhalten.
@@ -111,7 +113,7 @@ class Coverage:
         if not self.kpis:
             self.kpis = DEFAULT_KPIS[self.status]
         if not self.reasons:
-            summary = "Baustein enthalten" if self.status == "protected" else "Baustein nicht enthalten"
+            summary = "Baustein enthalten" if self.status in ("protected", "review") else "Baustein nicht enthalten"
             self.reasons = [Reason("file", "Vertragsdaten", summary, show_contract=True)]
         if not self.action_title:
             self.action_title = (
@@ -123,12 +125,16 @@ class Coverage:
 # Ein Eintrag der Ereignis-Timeline im Kundendetail.
 @dataclass
 class Event:
-    """Ereignis in der Kundenhistorie, z. B. Wetterwarnung oder Umzug."""
+    """Ereignis in der Kundenhistorie, z. B. Wetterwarnung, Umzug oder Schadenfall."""
 
     when: str
     title: str
     icon: str
     is_new: bool = False
+    # "life" (Lebensereignis oder gemeldetes Risiko) oder "claim" (Schadenfall).
+    kind: str = "life"
+    # Zu welchem Twin das Ereignis gehört: "person" oder "house".
+    area: str = "person"
 
 
 # Zentraler Kundendatensatz. Jede Komponente der Oberfläche liest nur aus
@@ -162,6 +168,8 @@ class Customer:
     conversation_goal: str
     # Handlungsempfehlung aus dem Digital Twin (NextBestAction als Dict) – None bei Mockdaten.
     next_action: dict | None = None
+    # Gebäudesteckbrief für den Haus-Twin: type, year, riskzone, basement, floors, smoke_detector.
+    building: dict = field(default_factory=dict)
 
 
 # ============================================================
@@ -180,6 +188,7 @@ CATEGORIES: dict[str, Category] = {
 # Mögliche Status einer Versicherungssparte mit Text und ergänzendem Symbol.
 COVERAGE_STATUS: dict[str, CoverageStatus] = {
     "protected": CoverageStatus("protected", "Geschützt", "check"),
+    "review": CoverageStatus("review", "Vertrag prüfen", "alert"),
     "check": CoverageStatus("check", "Lücke prüfen", "alert"),
     "missing": CoverageStatus("missing", "Nicht vorhanden", "minus"),
 }
@@ -190,6 +199,11 @@ DEFAULT_KPIS: dict[str, list[Kpi]] = {
         Kpi("Vertragsstatus", "Enthalten", "file", "ok"),
         Kpi("Aktuelle Risikolage", "Unauffällig", "shield", "ok"),
         Kpi("Handlungsbedarf", "Keiner", "calendar", "ok"),
+    ],
+    "review": [
+        Kpi("Vertragsstatus", "Enthalten", "file", "ok"),
+        Kpi("Aktuelle Risikolage", "Auffällig", "warning", "warning"),
+        Kpi("Handlungsbedarf", "Zeitnah", "calendar", "warning"),
     ],
     "check": [
         Kpi("Vertragsstatus", "Prüfen", "file", "warning"),

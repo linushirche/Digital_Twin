@@ -1,6 +1,8 @@
 from dataclasses import dataclass, field
 from datetime import date
 
+import texts
+
 TODAY = date(2026, 10, 23)
 
 
@@ -48,23 +50,9 @@ class IoT:
         return sum(1 for alarm in self.alarms if (TODAY - alarm).days < days)
 
 
-# Life-Event-Typen aus life_events.csv (Schlüssel wie in der CSV) mit deutschem Anzeigenamen.
+# Life-Event-Typen aus life_events.csv (Schlüssel wie in der CSV); Anzeigenamen in texts.toml [engine.event].
 # Echte Lebensereignisse und gemeldete Risikosignale (weather_risk, burglary_risk, behavior_change).
-EVENT_LABELS = {
-    "kind": "Geburt eines Kindes",
-    "auto": "Autokauf",
-    "moving_home": "Umzug",
-    "household_change": "Haushalt verändert",
-    "new_pet": "Haustier angeschafft",
-    "weather_risk": "Unwetterrisiko gemeldet",
-    "burglary_risk": "Einbruchrisiko gemeldet",
-    "mobility_change": "Mobilität verändert",
-    "behavior_change": "Gewohnheiten verändert",
-    "home_renovation": "Renovierung",
-    "marriage": "Heirat",
-    "retirement": "Ruhestand",
-    "ebike": "E-Bike gekauft",
-}
+EVENT_LABELS = {key: entry["de"] for key, entry in texts.section("engine.event").items()}   # deutsch, für Altcode
 # Ältere Schlüssel (frühere Portal-Version) -> Schlüssel der CSV
 EVENT_ALIASES = {"umzug": "moving_home", "heirat": "marriage", "hund": "new_pet"}
 
@@ -73,8 +61,8 @@ def canonical_event(event_type: str) -> str:
     return EVENT_ALIASES.get(event_type, event_type)
 
 
-def event_label(event_type: str) -> str:
-    return EVENT_LABELS.get(canonical_event(event_type), event_type)
+def event_label(event_type: str, lang: str = texts.DEFAULT_LANGUAGE) -> str:
+    return texts.label("engine.event", canonical_event(event_type), lang)
 
 
 @dataclass
@@ -123,8 +111,9 @@ class EventPrediction:
 class Recommendation:
     priority: int
     category: str
-    product: str
+    product: str                    # Anzeigename in der Sprache des Twins
     reason: str
+    key: str = ""                   # Schlüssel der Regel in config.toml / texts.toml (sprachunabhängig)
 
 @dataclass
 class NextBestAction:

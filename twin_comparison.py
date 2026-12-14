@@ -27,7 +27,7 @@ class TwinSnapshot:
     city: str
     age_group: str
     building_type: str
-    metrics: dict[str, float]          # Kennzahl -> Wahrscheinlichkeit 12 Monate
+    metrics: dict[str, float]          # Kennzahl (Schlüssel aus config.toml) -> Wahrscheinlichkeit 12 Monate
     expected_damage_eur: float
     life_events: list[str]
     top_recommendation: str
@@ -54,10 +54,10 @@ def _snapshot(twin: DigitalTwin) -> TwinSnapshot:
         city=twin.person.city,
         age_group=twin.person.age_group,
         building_type=twin.house.building_type,
-        metrics={r.label: r.p_12m for r in risks.values()} | {e.label: e.p_12m for e in events.values()},
+        metrics={key: r.p_12m for key, r in risks.items()} | {key: e.p_12m for key, e in events.items()},
         expected_damage_eur=sum(r.expected_damage_eur for r in risks.values()),
         life_events=[e.type for e in twin.customer.life_events],
-        top_recommendation=recommendations[0].product if recommendations else "",
+        top_recommendation=recommendations[0].key if recommendations else "",
     )
 
 
@@ -78,9 +78,7 @@ def build_portfolio(config_path: str | Path = DEFAULT_CONFIG, folder: str | Path
     snapshots = {cid: _snapshot(twin) for cid, twin in zip(ids, twins)}
 
     first = twins[0]
-    metric_groups = {r.label: "Risiko" for r in first.risks().values()} | {
-        e.label: "Life Event" for e in first.predicted_events().values()
-    }
+    metric_groups = {key: "Risiko" for key in first.risks()} | {key: "Life Event" for key in first.predicted_events()}
 
     feats = [_similarity.features(customers[cid]) for cid in ids]
     ranges = {

@@ -17,6 +17,8 @@ import pandas as pd
 import pydeck as pdk
 import streamlit as st
 
+import texts
+
 DATA_DIR = Path(__file__).parent / "generated_demodata"
 TODAY = pd.Timestamp("2026-10-23")
 
@@ -27,14 +29,14 @@ INCIDENT_GROUPS = {
     "burglary": "Einbruch & Diebstahl", "attempted_burglary": "Einbruch & Diebstahl",
     "theft": "Einbruch & Diebstahl", "bicycle_theft": "Einbruch & Diebstahl", "vehicle_theft": "Einbruch & Diebstahl",
     "fire": "Feuer & Elektro", "lightning_surge": "Feuer & Elektro",
-    "water_damage": "Leitungswasser",
+    "water_damage": "Wasserschaden",
     "vandalism": "Vandalismus & Glas", "glass_breakage": "Vandalismus & Glas",
     "cyber_fraud": "Cyber & Betrug",
 }
 INCIDENT_LABELS = {
     "burglary": "Einbruch", "attempted_burglary": "Einbruchsversuch", "theft": "Diebstahl",
     "bicycle_theft": "Fahrraddiebstahl", "vehicle_theft": "Kfz-Diebstahl", "fire": "Brand",
-    "lightning_surge": "Überspannung", "water_damage": "Leitungswasser", "vandalism": "Vandalismus",
+    "lightning_surge": "Überspannung", "water_damage": "Wasserschaden", "vandalism": "Vandalismus",
     "glass_breakage": "Glasbruch", "cyber_fraud": "Online-Betrug",
 }
 DISASTER_LABELS = {
@@ -43,7 +45,7 @@ DISASTER_LABELS = {
     "snow_load": "Schneelast", "volcanic_eruption": "Vulkanausbruch",
 }
 # Kennzahl aus forecast.py -> Vorfallgruppe auf der Karte
-METRIC_GROUPS = {"einbrueche": "Einbruch & Diebstahl", "feueralarme": "Feuer & Elektro", "wasserschaeden": "Leitungswasser"}
+METRIC_GROUPS = {"einbrueche": "Einbruch & Diebstahl", "feueralarme": "Feuer & Elektro", "wasserschaeden": "Wasserschaden"}
 # Welche Naturereignisse zu welcher Kennzahl passen (Einbruch: keine)
 METRIC_DISASTERS = {"wasserschaeden": ["heavy_rain", "flood", "storm", "hail", "snow_load"],
                     "feueralarme": ["wildfire", "heatwave"], "einbrueche": []}
@@ -140,18 +142,24 @@ def demo_points(metric: str, step: int, region: str | None = None) -> pd.DataFra
 
 # ---------- Zeitschritt ----------
 def heat_points_for_step(incidents: pd.DataFrame, metric: str, step: int, region: str | None = None,
-                         demo: bool = True) -> pd.DataFrame:
+                         demo: bool = True, lang: str = texts.DEFAULT_LANGUAGE) -> pd.DataFrame:
     """Punkte (longitude, latitude, weight, tip) für Monat `step` relativ zu heute (<= 0 Vergangenheit, > 0 Prognose).
 
     Mit demo=True kommen zusätzlich synthetische Punktwolken dazu, damit die Karte Fläche hat.
     """
-    real = _real_points_for_step(incidents, metric, step, region)
+    real = _real_points_for_step(incidents, metric, step, region, lang)
     if not demo:
         return real
     return pd.concat([demo_points(metric, step, region), real.assign(weight=real["weight"] * 3)], ignore_index=True)
 
 
-def _real_points_for_step(incidents: pd.DataFrame, metric: str, step: int, region: str | None = None) -> pd.DataFrame:
+def _claim_labels(data: pd.DataFrame, lang: str) -> pd.Series:
+    """Schadenart je Zeile in der Sprache (texts.toml [engine.claim])."""
+    return data["incident_type"].map(lambda kind: texts.label("engine.claim", kind, lang))
+
+
+def _real_points_for_step(incidents: pd.DataFrame, metric: str, step: int, region: str | None = None,
+                          lang: str = texts.DEFAULT_LANGUAGE) -> pd.DataFrame:
     group = METRIC_GROUPS[metric]
     data = incidents[incidents["group"] == group]
     if region:
@@ -160,20 +168,23 @@ def _real_points_for_step(incidents: pd.DataFrame, metric: str, step: int, regio
         end = TODAY + pd.DateOffset(months=step)
         window = data[(data["incident_date"] <= end) & (data["incident_date"] > end - pd.DateOffset(months=12))]
         return window.assign(weight=window["severity_level"].astype(float),
-                             tip=window["label"] + " · " + window["city"] + " · " + window["incident_date"].dt.strftime("%d.%m.%Y"))
+                             tip=_claim_labels(window, lang) + " · " + window["city"] + " · "
+                             + window["incident_date"].dt.strftime(texts.raw("engine.format.date", lang)))
     # Zukunft: alle bekannten Orte, gewichtet mit Prognose / heutigem Niveau je Bundesland
     import forecast as fc
     now, future = fc.heatmap_frame(metric, 0), fc.heatmap_frame(metric, step)
     factor = {r: future[r] / now[r] if now.get(r) else 1.0 for r in future}
     return data.assign(weight=data["severity_level"].astype(float) * data["region"].map(factor).astype(float).fillna(1.0),
-                       tip=data["label"] + " · " + data["city"] + " · Prognose +" + str(step) + " Mon.")
+                       tip=_claim_labels(data, lang) + " · " + data["city"] + " · "
+                       + texts.text("engine.map.forecast", lang, n=step))
 
 
 # ---------- Karte ----------
 def render_heatmap(points: pd.DataFrame, nature: pd.DataFrame | None = None, home: tuple[float, float] | None = None,
                    center: tuple[float, float] | None = None, zoom: float | None = None, height: int | Literal["stretch"] = 380,
                    key: str | None = None, color_domain: list[float] | None = None, markers: bool = True,
-                   color_range: list[list[int]] | None = None, radius_pixels: int = 45) -> None:
+                   color_range: list[list[int]] | None = None, radius_pixels: int = 45,
+                   lang: str = texts.DEFAULT_LANGUAGE) -> None:
     """Zeichnet die Heatmap. points braucht longitude, latitude, weight, tip.
 
     color_domain fixiert die Farbskala (z. B. [0, 40]); ohne Angabe normalisiert pydeck pro Ansicht,
@@ -190,12 +201,14 @@ def render_heatmap(points: pd.DataFrame, nature: pd.DataFrame | None = None, hom
             layers.append(pdk.Layer("ScatterplotLayer", marker_points, get_position=["longitude", "latitude"],
                                     get_radius=1800, radius_min_pixels=3, get_fill_color=[16, 66, 129, 170], pickable=True))
     if home:
-        layers.append(pdk.Layer("ScatterplotLayer", pd.DataFrame([{"lon": home[1], "lat": home[0], "tip": "Wohnort"}]),
+        layers.append(pdk.Layer("ScatterplotLayer", pd.DataFrame([{"lon": home[1], "lat": home[0], "tip": texts.text("engine.map.home", lang)}]),
                                 get_position=["lon", "lat"], get_radius=2500, radius_min_pixels=7,
                                 get_fill_color=[0, 55, 129, 255], get_line_color=[255, 255, 255],
                                 line_width_min_pixels=2, stroked=True, pickable=True))
     if nature is not None and not nature.empty:
-        nat = nature.assign(tip=nature["label"] + " · " + nature["city"] + " · Stufe " + nature["severity_level"].astype(str))
+        kinds = nature["disaster_type"].map(lambda kind: texts.label("engine.disaster", kind, lang))
+        nat = nature.assign(tip=kinds + " · " + nature["city"] + " · "
+                            + nature["severity_level"].map(lambda n: texts.text("engine.map.level", lang, n=n)))
         nat = nat.assign(color=nat["status"].map(lambda s: [208, 59, 59, 210] if s in ("active", "forecast") else [100, 116, 139, 150]))
         layers.append(pdk.Layer("ScatterplotLayer", nat, get_position=["longitude", "latitude"],
                                 get_radius="affected_radius_km * 300", radius_min_pixels=5, get_fill_color="color",

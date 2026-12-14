@@ -9,7 +9,7 @@ Aufbau:
     state.py                       st.session_state und Klick-Callbacks
     components/layout.py           CSS, Navigation, Kopfbereich
     components/customer_list.py    priorisierte Kundenliste
-    components/customer_detail.py  Detailansicht, Empfehlung, Absicherung, Timeline
+    components/customer_detail.py  Detailansicht: nächster Schritt, Twin-Ansichten Personen-Twin | Wohn-Twin
     components/coverage_detail.py  Versicherungsdetailseite mit Prognosen und Empfehlung
     styles/dashboard.css           Design-Tokens und Layout
 """
@@ -32,7 +32,7 @@ st.set_page_config(
     page_title="Customer 360 – Übersicht",
     page_icon="🛡️",
     layout="wide",
-    initial_sidebar_state="expanded",
+    initial_sidebar_state=300,   # Startbreite in px; breiter wird sie nur beim Tippen im Chat (dashboard.css)
 )
 
 # 2. Zentrales CSS mit Design-Tokens laden (Farben, Karten, Klick-Overlays).
@@ -49,14 +49,14 @@ customers = get_customers()
 PRIORITY_LIST_SIZE = 5
 prioritized_customers = prioritized_demo_customers(customers, limit=PRIORITY_LIST_SIZE)
 
-# 4. Sitzungszustand initialisieren; standardmäßig ist der wichtigste Kunde ausgewählt.
-init_session_state(default_customer_id=customers[0].id)
+# 4. Sitzungszustand initialisieren; beim Start ist noch kein Kunde ausgewählt.
+init_session_state()
 selected_customer = next(
-    (c for c in customers if c.id == st.session_state.selected_customer_id), customers[0]
+    (c for c in customers if c.id == st.session_state.selected_customer_id), None
 )
 selected_coverage = next(
     (c for c in selected_customer.coverages if c.key == st.session_state.selected_coverage), None
-)
+) if selected_customer else None
 
 # 5. Kurze Bestätigungen aus Callbacks (z. B. „Erinnerung gesetzt“) einmalig anzeigen.
 if st.session_state.pending_toast:
@@ -65,18 +65,19 @@ if st.session_state.pending_toast:
 
 # 6a. Versicherungsdetailseite, wenn eine Versicherung angeklickt wurde.
 if st.session_state.view == VIEW_COVERAGE and selected_coverage is not None:
-    render_sidebar(active="nav_customers")
+    render_sidebar(prioritized_customers, selected_customer.id)
     render_coverage_page(selected_customer, selected_coverage, ADVISOR)
 
-# 6b. Sonst die Übersicht: links die priorisierte Kundenliste, rechts die Details zum Kunden.
-else:
-    render_sidebar(active="nav_overview")
+# 6b. Noch kein Kunde gewählt: priorisierte Kunden in voller Breite, der Berater wählt einen aus.
+elif selected_customer is None:
+    render_sidebar(prioritized_customers)
     render_header(ADVISOR, open_customers=len(prioritized_customers))
     with st.container(key="workspace"):
-        list_column, detail_column = st.columns([1, 2.6], gap="large")
-        with list_column:
-            render_customer_list(prioritized_customers, selected_customer.id)
-            # Platz unter der Liste: Reiter wie „Haus-Twins 3D“ legen hier Steuerung und Legende ab.
-            side_panel = st.container(key="side_panel")
-        with detail_column:
-            render_customer_detail(selected_customer, side=side_panel)
+        render_customer_list(prioritized_customers)
+
+# 6c. Kunde gewählt: Kundenliste kompakt in der Sidebar, die Details nutzen die volle Breite.
+else:
+    render_sidebar(prioritized_customers, selected_customer.id)
+    render_header(ADVISOR, open_customers=len(prioritized_customers), customer_name=selected_customer.name)
+    with st.container(key="workspace"):
+        render_customer_detail(selected_customer)

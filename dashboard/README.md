@@ -39,13 +39,13 @@ Alternativ mit [uv](https://docs.astral.sh/uv/):
 | `state.py` | `st.session_state` und Klick-Callbacks (Kunde, Versicherung, Gesprächsvorbereitung) |
 | `data/mock_data.py` | Datenmodell (Dataclasses) und synthetische Kunden |
 | `components/layout.py` | CSS-Einbindung, linke Navigation, Kopfbereich |
-| `components/customer_list.py` | Priorisierte, klickbare Kundenkarten |
-| `components/customer_detail.py` | Profil, Empfehlung, Gesprächsvorbereitung, Absicherung, Timeline |
+| `components/customer_list.py` | Priorisierte, klickbare Kundenkarten: ohne Auswahl in voller Breite, mit Auswahl als Baum unter „Übersicht“ in der Sidebar |
+| `components/customer_detail.py` | Kundendetail: Kopf, nächster Schritt, Gesprächsvorbereitung; darunter Umschalter **Personen-Twin** (Haftpflicht, Kfz, Lebensereignisse, Life-Event-Prognosen, ähnliche Kunden) und **Wohn-Twin** (Gebäude mit 3D-Vorschau, Hausrat, Elementar, Schäden und Meldungen, Gefahren-Prognosen, Region, 3D) |
+| `components/twin_view.py` | Vergleich mit allen Twins im Bestand: Prognosen je Gruppe (Gefahren bzw. Life Events) und ähnlichste Twins |
 | `components/coverage_detail.py` | Versicherungsdetailseite: Kennzahlen, Content Enrichment, Begründung, offene Informationen, Handlungsempfehlung |
-| `components/house_view.py` | Reiter „Haus-Twins 3D“: Gebäude in Erlangen als 3D-Quader (pydeck), Kundenhaus hervorgehoben, digitale Blitzableiter, Live-Risiko und Prognose; Logik in `../house_twins.py` |
+| `components/house_view.py` | Reiter „Haus-Twins 3D“ im Wohn-Twin: Gebäude in Erlangen als 3D-Quader (pydeck), Kundenhaus hervorgehoben, digitale Blitzableiter, Live-Risiko und Prognose; dazu die feste 3D-Vorschau neben den Gebäudefakten; Logik in `../house_twins.py` |
 | `components/ui.py` | Symbole (Inline-SVG), HTML-Ausgabe, Statusanzeige |
-| `i18n.py` | Sprachumschaltung Deutsch/Englisch: `t()` für Oberflächentexte, `tr()` für Datentexte |
-| `data/translations_en.py` | Englische Übersetzungen der Mockdaten (Deutsch bleibt die Quelle) |
+| `i18n.py` | Sprachumschaltung Deutsch/Englisch: `t()` für Oberflächentexte, `tr()` für feste Einzelbegriffe; alle Texte stehen in `../texts.toml` |
 | `styles/dashboard.css` | Design-Tokens und gesamtes Styling |
 | `.streamlit/config.toml` | Erzwingt das helle Theme |
 
@@ -54,10 +54,15 @@ Alternativ mit [uv](https://docs.astral.sh/uv/):
 Der Button unter der linken Navigation schaltet zwischen Deutsch und Englisch um; Auswahl und
 geöffnete Seite bleiben dabei erhalten.
 
-- **Neuer Oberflächentext:** Eintrag in `UI_TEXT` in `i18n.py` anlegen und mit `t("schlüssel")` verwenden.
-- **Neuer Datentext:** deutschen Text wie gewohnt in `mock_data.py` schreiben und die englische Fassung in
-  `data/translations_en.py` ergänzen. Alles, was über `esc()` ausgegeben wird, wird automatisch übersetzt.
-  Fehlt eine Übersetzung, erscheint der deutsche Text.
+Alle Texte stehen in **`texts.toml`** im Projektordner, Deutsch und Englisch nebeneinander:
+`schluessel = { de = "…", en = "…" }`. Kundendaten und Engine-Ergebnisse werden je Sprache gebaut
+(`DigitalTwin(..., lang=...)`), Sätze mit Zahlen sind Vorlagen mit Platzhaltern.
+
+- **Neuer Oberflächentext:** Eintrag unter `[ui]` in `texts.toml`, im Code `t("schlüssel")`.
+- **Neuer Text der Engine** (Gefahr, Treiber, Empfehlung): Schlüssel in `config.toml`, Text unter `[engine.*]`.
+- **Fester Einzelbegriff** aus einer Code-Konstante (z. B. Status „Geschützt“): unter `[glossary]`; was über
+  `esc()` ausgegeben wird, läuft automatisch durch `tr()`.
+- `../test_texts.py` prüft, dass jeder Eintrag beide Sprachen und dieselben Platzhalter hat und kein Schlüssel fehlt.
 
 ## Erweiterung
 

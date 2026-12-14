@@ -1,3 +1,5 @@
+# Das Customer Portal dient als Mittel zum Zweck für erstens die Erfassung von Kundendaten und zweitens dem senden von Push-benachrichtigungen zur Schadensvermeidung; Unser Hauptfokus liegt auf dem Berater-Portal (Dashboard)
+
 """
 Allianz Digital Twin – Kundenportal (Streamlit-Prototyp).
 

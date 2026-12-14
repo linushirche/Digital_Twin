@@ -16,18 +16,21 @@ VIEW_COVERAGE = "coverage"
 
 # Legt beim ersten Aufruf die Standardwerte an. Bei späteren Reruns bleiben
 # die vorhandenen Werte erhalten, damit Auswahl und Vormerkungen stabil bleiben.
-def init_session_state(default_customer_id: str) -> None:
+def init_session_state() -> None:
     """Initialisiert Sprache, Ansicht, Auswahl, Gesprächsvorbereitung und Vormerkungen."""
     st.session_state.setdefault("lang", "de")
     st.session_state.setdefault("view", VIEW_OVERVIEW)
-    st.session_state.setdefault("selected_customer_id", default_customer_id)
+    # Beim Start ist kein Kunde gewählt: der Berater wählt ihn aus der priorisierten Liste.
+    st.session_state.setdefault("selected_customer_id", None)
     st.session_state.setdefault("selected_coverage", None)
     st.session_state.setdefault("guide_open", False)
     st.session_state.setdefault("open_reason", None)
     st.session_state.setdefault("noted_questions", [])
     st.session_state.setdefault("reminders", [])
     st.session_state.setdefault("pending_toast", None)
-    st.session_state.setdefault("detail_tab", "overview")
+    # Gewählter Twin in der Detailansicht: "person" oder "house" (ältere Sitzungen kannten "overview"/"twin").
+    if st.session_state.get("detail_tab") not in ("person", "house"):
+        st.session_state.detail_tab = "person"
 
 
 # Schließt alle Bereiche, die nur zu einer bestimmten Ansicht gehören.
@@ -45,6 +48,15 @@ def select_customer(customer_id: str) -> None:
         _reset_view_details()
     st.session_state.selected_coverage = None
     st.session_state.view = VIEW_OVERVIEW
+
+
+# Zurück zur Übersicht aller priorisierten Kunden (kein Kunde ausgewählt).
+def clear_customer() -> None:
+    """Hebt die Kundenauswahl auf; die Liste wird wieder in voller Breite gezeigt."""
+    st.session_state.selected_customer_id = None
+    st.session_state.selected_coverage = None
+    st.session_state.view = VIEW_OVERVIEW
+    _reset_view_details()
 
 
 # Öffnet die Versicherungsdetailseite des ausgewählten Kunden.

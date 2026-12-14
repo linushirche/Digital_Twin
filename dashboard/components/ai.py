@@ -6,11 +6,12 @@ die Oberfläche zeigt den regelbasierten Leitfaden.
 """
 from __future__ import annotations
 
-import os
 import sys
 from pathlib import Path
 
 import streamlit as st
+
+from i18n import t
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 sys.path.append(str(PROJECT_ROOT))
@@ -18,7 +19,8 @@ import chat as _chat  # noqa: E402  (lädt .env)
 
 
 def ai_available() -> bool:
-    return bool(os.environ.get("ANTHROPIC_API_KEY"))
+    """True, wenn ein Anthropic- oder OpenRouter-Key gesetzt ist (siehe chat.py)."""
+    return _chat.provider() is not None
 
 
 def _data_stamp() -> float:
@@ -46,4 +48,6 @@ def chat_answer(customer_id: str, prompt: str, history: list[dict]) -> str:
     try:
         return _chat.ask(customer_id, prompt, history=history)
     except Exception as error:  # noqa: BLE001
-        return f"Der Chat ist gerade nicht erreichbar: {error}"
+        # Technische Details nur ins Server-Log; der Berater bekommt einen kurzen Hinweis.
+        print(f"Chat-Fehler ({customer_id}): {error}", file=sys.stderr)
+        return t("chat_error")

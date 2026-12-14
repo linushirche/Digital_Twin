@@ -162,11 +162,53 @@ header[data-testid="stHeader"],
 [data-testid="stSidebar"] {
   background: var(--c360-card);
   border-right: 1px solid var(--c360-border);
-  width: 260px !important;
-  min-width: 260px !important;
-  max-width: 260px !important;
+  /* Feste Grundbreite: überschreibt auch eine im Browser gespeicherte, früher gezogene Breite */
+  width: 300px !important;
+  /* Breite gleitet mit Ease-out (schnell los, weich auslaufen), z. B. wenn der Chat aufgeht */
+  transition: transform 0.3s, min-width 0.3s, max-width 0.3s, width 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+/* Während die Breite gleitet, ist der Hauptbereich ausgeblendet (Klasse setzt REFLOW_SCRIPT in layout.py);
+   die Sidebar bleibt immer vollständig sichtbar */
+[data-testid="stMain"] { transition: opacity 0.15s ease; }
+body.c360-reflowing [data-testid="stMain"] { opacity: 0; }
+/* Ein Klick in den Hauptbereich (z. B. um den Chat zu schließen) fokussiert das <main>-Element; manche Browser
+   zeichnen dann einen grauen Fokusrahmen um den ganzen Inhalt. Der Bereich ist kein Bedienelement: Rahmen aus. */
+[data-testid="stMain"]:focus, [data-testid="stMain"]:focus-visible { outline: none !important; box-shadow: none !important; }
+/* Breite nicht per Maus verschiebbar: der Ziehgriff am Rand ist ausgeblendet, die Breite folgt nur dem Chat-Fokus */
+[data-testid="stSidebar"] > div:not([data-testid]) { display: none !important; }
+/* Solange im Chat getippt wird, geht die Sidebar auf die volle Breite; Klick in den Hauptbereich klappt sie zurück */
+@media (min-width: 769px) {
+  [data-testid="stSidebar"]:has(.st-key-sidebar_chat textarea:focus) { width: min(600px, 45vw) !important; }
 }
 [data-testid="stSidebarUserContent"] { padding: 1.4rem 0.9rem 1rem; }
+/* Beispielfragen zum Chat erscheinen nur im fokussierten (aufgeklappten) Zustand, und zwar erst nach der
+   Breitenanimation (0,55 s, siehe stSidebar oben); beim Zuklappen verschwinden sie sofort. Platz bleibt reserviert. */
+.st-key-chat_hint { opacity: 0; visibility: hidden; transition: opacity 0.15s ease, visibility 0s linear 0.15s; }
+.st-key-sidebar_chat:has(textarea:focus) .st-key-chat_hint {
+  opacity: 1; visibility: visible; transition: opacity 0.2s ease 0.55s, visibility 0s linear 0.55s;
+}
+/* Sidebar als Spalte genau in Fensterhöhe, ohne eigenen Scrollbalken: der Chat füllt den freien Platz und scrollt
+   selbst, der Sprachumschalter steht ganz unten. */
+[data-testid="stSidebarContent"] { overflow: hidden !important; }
+[data-testid="stSidebarUserContent"] { height: 100%; display: flex; flex-direction: column; box-sizing: border-box; }
+[data-testid="stSidebarUserContent"] > div { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+[data-testid="stSidebarUserContent"] > div > [data-testid="stVerticalBlock"] { flex: 1 1 0; min-height: 0; flex-wrap: nowrap; }
+[data-testid="stSidebarUserContent"] > div > [data-testid="stVerticalBlock"] > * { flex-shrink: 0; }
+.st-key-queue_toggle button { padding-left: 0; min-height: 0; }
+.st-key-queue_toggle button p { font-size: 0.82rem; color: var(--c360-muted); }
+[data-testid="stSidebar"] [data-testid="stLayoutWrapper"]:has(> .st-key-sidebar_chat .st-key-chat_log) {
+  flex: 1 1 auto !important; flex-shrink: 1 !important; display: flex; flex-direction: column; min-height: 200px;
+}
+.st-key-sidebar_chat { flex: 1 1 auto; gap: 0.5rem; margin-top: 0.6rem; padding-top: 0.9rem; border-top: 1px solid var(--c360-border); }
+.st-key-sidebar_chat .c360-panel-title { padding: 0; font-size: 0.85rem; }
+/* Eingabefeld so hoch wie der Sprachknopf darunter (44 px), gleiche Ecken; bei mehrzeiliger Frage wächst es weiter */
+.st-key-sidebar_chat [data-testid="stChatInput"] > div { padding: 5px 5px 5px 14px; border-radius: 10px; }
+.st-key-sidebar_chat [data-testid="stLayoutWrapper"]:has(> .st-key-chat_log) { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+.st-key-chat_log { flex: 1 1 0; min-height: 90px; overflow-y: auto !important; scrollbar-width: thin; flex-direction: column-reverse !important; justify-content: flex-start !important; gap: 0.4rem; }
+.st-key-chat_log > * { flex-shrink: 0; }   /* Nachrichten nicht stauchen, sondern scrollen */
+.st-key-chat_log [data-testid="stChatMessage"] { padding: 0.5rem 0.6rem; gap: 0.5rem; }
+.st-key-chat_log [data-testid="stChatMessage"] p { font-size: 0.84rem; line-height: 1.45; }
+.st-key-chat_log [data-testid="stChatMessage"] [data-testid^="stChatMessageAvatar"] { width: 1.5rem; height: 1.5rem; }
 @media (min-width: 769px) {
   [data-testid="stSidebar"] { transform: none !important; }
 }
@@ -190,7 +232,7 @@ header[data-testid="stHeader"],
 }
 
 /* Sprachumschalter unter der Navigation */
-.st-key-lang_toggle { margin-top: 1.25rem; padding: 1rem 0.15rem 0; border-top: 1px solid var(--c360-border); }
+.st-key-lang_toggle { margin-top: auto !important; padding: 1rem 0 0; border-top: 1px solid var(--c360-border); }
 .st-key-lang_toggle, .st-key-lang_toggle .stButton { width: 100% !important; }
 .st-key-lang_toggle button {
   width: 100%; justify-content: flex-start; gap: 0.6rem;
@@ -237,18 +279,34 @@ header[data-testid="stHeader"],
 .c360-count { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 6px; background: var(--c360-border); color: var(--c360-muted); font-size: 0.75rem; flex-shrink: 0; }
 .st-key-workspace { padding-top: 0.5rem; }
 .st-key-mobile_header { display: none; }
-.st-key-customer_queue { gap: 0.75rem; }
-/* Haus-Twins 3D: Das Steuerpanel schwebt über der linken Spalte, erst wenn man bis zur Karte scrollt, auf Höhe der
-   Kartenoberkante; oben angekommen bleibt es stehen. Position und Sichtbarkeit setzt das Skript in house_view.py. */
-html[data-house-panel] .st-key-house_panel {
-  position: fixed; z-index: 50;
-  top: var(--house-panel-top, 1rem); left: var(--house-panel-left, 0); width: var(--house-panel-width, 320px);
-  max-height: calc(100vh - var(--house-panel-top, 1rem) - 1rem); overflow-y: auto; scrollbar-width: thin;
-  background: var(--c360-bg); box-shadow: var(--c360-shadow);
-  transition: opacity .18s ease, visibility .18s;
-}
-html[data-house-panel="hidden"] .st-key-house_panel { opacity: 0; visibility: hidden; }
-.st-key-house_panel_script { display: none; }
+/* Ohne Auswahl: Karten in voller Breite als Raster (mit Auswahl stehen die Kunden kompakt in der Sidebar) */
+.st-key-customer_queue_full { display: grid !important; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 1rem; }
+.st-key-customer_queue_full [class*="st-key-custcard_"], .st-key-customer_queue_full .c360-cust-card { height: 100%; }
+.st-key-customer_queue_full .stElementContainer:has(.c360-cust-card) { height: 100%; }
+/* Kundenbaum unter „Übersicht“ (sobald ein Kunde gewählt ist): Verbindungslinien ├ / └, Kategorie-Punkt, Name */
+.st-key-sidebar_list { gap: 0.2rem; margin-top: -0.6rem; }
+.st-key-sidebar_queue { gap: 0 !important; }
+.c360-tree-item { position: relative; padding: 0.12rem 0 0.12rem 2.4rem; }
+.c360-tree-item::before { content: ""; position: absolute; left: 1.45rem; top: 0; bottom: 0; border-left: 1.5px solid #CBD5E1; }
+.c360-tree-item.is-last::before { bottom: 50%; border-bottom: 1.5px solid #CBD5E1; border-bottom-left-radius: 6px; width: 0.75rem; }
+.c360-tree-item:not(.is-last)::after { content: ""; position: absolute; left: 1.45rem; top: 50%; width: 0.75rem; border-top: 1.5px solid #CBD5E1; }
+.c360-tree-label { display: flex; align-items: center; gap: 0.55rem; padding: 0.42rem 0.6rem; border-radius: 8px;
+  color: #334155; font-size: 0.9rem; font-weight: 500; }
+.c360-tree-name { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+[class*="st-key-custcard_"]:hover .c360-tree-item:not(.is-selected) .c360-tree-label { background: #F4F8FD; color: var(--c360-primary-strong); }
+.c360-tree-item.is-selected .c360-tree-label { background: var(--c360-primary-soft); color: var(--c360-primary-strong); font-weight: 700;
+  box-shadow: inset 3px 0 0 var(--c360-primary-strong); }
+.st-key-queue_toggle { padding-left: 2.4rem; }
+/* „Übersicht“ ist klickbar (zurück zur Kundenliste): unsichtbarer Button über der ganzen Zeile, Zahl rechts */
+.st-key-nav_home { position: relative; gap: 0; }
+.st-key-nav_home .c360-count { margin-left: auto; }
+.st-key-navpick_home { position: absolute !important; inset: 0; width: 100% !important; z-index: 5; margin: 0 !important; }
+.st-key-navpick_home div { width: 100%; height: 100%; }
+.st-key-navpick_home button { width: 100%; height: 100%; min-height: 0; background: transparent !important; border: none !important;
+  box-shadow: none !important; cursor: pointer; border-radius: var(--c360-radius-sm); }
+.st-key-navpick_home button p { color: transparent !important; }
+.st-key-navpick_home button:focus-visible { outline: 3px solid var(--c360-primary) !important; outline-offset: 2px; }
+.c360-cat-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--cat); flex-shrink: 0; }
 .c360-section-title { color: var(--c360-navy); font-size: 1rem; font-weight: 700; margin-top: 0.6rem; }
 
 /* 5. Kundenkarten in der priorisierten Liste */
@@ -272,7 +330,6 @@ html[data-house-panel="hidden"] .st-key-house_panel { opacity: 0; visibility: hi
 }
 .c360-cust-name { flex: 1; min-width: 0; color: var(--c360-navy); font-size: 0.95rem; font-weight: 700; overflow-wrap: anywhere; }
 .c360-customer-id { display: block; color: var(--c360-muted); font-size: 0.75rem; font-weight: 400; line-height: 1.5; }
-.st-key-twin_identity [data-testid="stMetricValue"] > div { white-space: normal; overflow-wrap: anywhere; font-size: 1.1rem; }
 .c360-chevron { color: #475569; }
 .c360-cust-body { margin-top: 0.65rem; }
 .c360-cust-body > .c360-icon-circle { display: none; }
@@ -296,7 +353,7 @@ html[data-house-panel="hidden"] .st-key-house_panel { opacity: 0; visibility: hi
 .c360-icon-circle-lg .c360-icon { width: 30px; height: 30px; }
 .c360-icon-circle-sm { width: 42px; height: 42px; }
 
-/* 6. Kundenprofil und „Warum sehe ich das?“ */
+/* 6. Kundenprofil (Versicherungsdetailseite) und „Warum sehe ich das?“ (in „Details“ des nächsten Schritts) */
 .c360-profile { display: flex; align-items: center; gap: 0.8rem; }
 .c360-profile > div { min-width: 0; }
 .c360-avatar {
@@ -307,26 +364,10 @@ html[data-house-panel="hidden"] .st-key-house_panel { opacity: 0; visibility: hi
 .c360-avatar .c360-icon { width: 32px; height: 32px; }
 .c360-profile-name { color: var(--c360-navy); font-size: 1.25rem; font-weight: 700; overflow-wrap: anywhere; }
 .c360-profile-meta { color: var(--c360-muted); font-size: 0.82rem; margin-top: 0.3rem; line-height: 1.6; }
-.st-key-profile_row [data-testid="stColumn"]:last-child,
-.st-key-profile_row [data-testid="column"]:last-child {
-  border-left: 1px solid var(--c360-border);
-  padding-left: 1.25rem;
-}
-.st-key-profile_row [data-testid="stColumn"]:last-child [data-testid="stVerticalBlock"] { gap: 0.25rem; }
-.c360-meta-line { display: flex; align-items: center; gap: 0.5rem; color: #475569; font-size: 0.8rem; }
-.c360-sources { color: var(--c360-muted); font-size: 0.72rem; padding-left: 1.75rem; }
-
-/* Expander als dezenter Link gestaltet */
-.st-key-why_box [data-testid="stExpander"] details {
-  border: none; background: transparent; box-shadow: none;
-}
-.st-key-why_box [data-testid="stExpander"] summary {
-  padding: 0.15rem 0; color: var(--c360-primary); font-weight: 500;
-}
-.st-key-why_box [data-testid="stExpander"] summary p { font-size: 0.82rem; color: var(--c360-primary); }
-.st-key-why_box [data-testid="stExpander"] summary:hover { color: var(--c360-primary-strong); }
-.st-key-why_box [data-testid="stExpanderDetails"] { padding: 0.25rem 0 0.5rem; }
+.c360-sources { color: var(--c360-muted); font-size: 0.72rem; margin-top: 0.35rem; }
 .c360-why { font-size: 0.93rem; }
+.c360-next-evidence .c360-why { font-size: inherit; }
+.c360-advisor-topbar .is-current { color: var(--c360-navy); font-weight: 600; }
 .c360-why-title { font-weight: 600; color: var(--c360-navy); margin-bottom: 0.3rem; }
 .c360-note {
   display: flex; gap: 0.5rem; align-items: flex-start; margin-top: 0.6rem;
@@ -334,7 +375,7 @@ html[data-house-panel="hidden"] .st-key-house_panel { opacity: 0; visibility: hi
   border-radius: 10px; padding: 0.6rem 0.75rem; font-size: 0.88rem;
 }
 
-/* 7. Empfehlungskarte „Das Wichtigste jetzt“ */
+/* 7. Empfehlungskarte „Nächster Schritt“ */
 [class*="st-key-reco_box_"] {
   background: var(--c360-card);
   border-top: 1px solid var(--c360-border);
@@ -345,17 +386,44 @@ html[data-house-panel="hidden"] .st-key-house_panel { opacity: 0; visibility: hi
 [class*="st-key-reco_box_"] [data-testid="stColumn"]:last-child,
 [class*="st-key-reco_box_"] [data-testid="column"]:last-child {
   border-left: 1px solid var(--c360-border);
-  padding-left: 1.1rem;
+  padding-left: 1.25rem;
 }
 .c360-reco-head { display: flex; gap: 0.75rem; align-items: center; }
 .c360-reco-head .c360-icon-circle { width: 42px; height: 42px; border-radius: 10px; }
 .c360-reco-head .c360-icon { width: 23px; height: 23px; }
 .c360-kicker { color: var(--cat-text); font-weight: 600; font-size: 0.75rem; margin-bottom: 0.25rem; }
 .c360-reco-title { color: var(--c360-navy); font-size: 1.15rem; font-weight: 700; line-height: 1.4; overflow-wrap: anywhere; }
-.c360-reco-text { margin-top: 0.85rem; color: #334155; font-size: 0.88rem; line-height: 1.65; }
+.c360-reco-text { margin-top: 0.85rem; margin-left: calc(42px + 0.75rem); color: #334155; font-size: 0.88rem; line-height: 1.65; }
 .c360-reco-text span { display: block; }
 .c360-side-title { color: var(--c360-navy); font-weight: 600; font-size: 0.82rem; }
 .c360-side-text { color: #334155; font-size: 0.9rem; line-height: 1.55; margin-top: 0.35rem; }
+/* Nächster Schritt: Zeitpunkt und Konfidenz rechts, Belege und weitere Themen als Leiste darunter */
+.c360-next-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; margin: 0; }
+.c360-next-facts dt { color: var(--c360-muted); font-size: 0.75rem; font-weight: 600; }
+.c360-next-facts dd { margin: 0.15rem 0 0; color: var(--c360-navy); font-size: 0.98rem; font-weight: 700; }
+.c360-next-evidence { margin-top: 0; font-size: 0.86rem; }
+/* Aufklappbereich „Belege und weitere Themen“ im Block „Nächster Schritt“: flach, nur Trennlinie oben */
+[class*="st-key-reco_box_"] [data-testid="stExpander"] { margin-left: calc(42px + 0.75rem); width: auto; }
+[class*="st-key-reco_box_"] [data-testid="stExpander"] details { border: none; border-top: 1px solid var(--c360-border); border-radius: 0; background: transparent; }
+[class*="st-key-reco_box_"] [data-testid="stExpander"] summary { padding-left: 0; padding-right: 0; font-size: 0.86rem; font-weight: 600; color: var(--c360-navy); }
+[class*="st-key-reco_box_"] [data-testid="stExpanderDetails"] { padding-left: 0; padding-right: 0; }
+/* Gebäudesteckbrief im Haus-Twin */
+.c360-facts { margin: 0; background: var(--c360-card); border: 1px solid var(--c360-border); border-radius: 12px; padding: 0.2rem 1rem; }
+.st-key-building_facts [data-testid="stElementContainer"], .st-key-building_facts [data-testid="stElementContainer"] div:has(.c360-facts),
+.st-key-person_facts [data-testid="stElementContainer"], .st-key-person_facts [data-testid="stElementContainer"] div:has(.c360-facts) { height: 100%; }
+.st-key-building_facts .c360-facts, .st-key-person_facts .c360-facts { height: 100%; box-sizing: border-box; display: flex; flex-direction: column; }
+/* Lebensereignisse neben den Personenfakten als Karte im selben Stil; Überschrift klein wie ein Kartenkopf */
+.st-key-person_events { background: var(--c360-card); border: 1px solid var(--c360-border); border-radius: 12px; padding: 0.9rem 1rem; }
+.st-key-person_events .c360-section-title { margin: 0 0 0.6rem; font-size: 0.85rem; color: var(--c360-muted); }
+.c360-facts > div { display: flex; flex: 1 1 0; justify-content: space-between; align-items: center; gap: 1rem; padding: 0.68rem 0; }
+.c360-facts > div + div { border-top: 1px solid var(--c360-border); }
+.c360-facts dt { color: var(--c360-muted); font-size: 0.85rem; font-weight: 600; }
+.c360-facts dd { margin: 0; color: var(--c360-navy); font-size: 0.95rem; font-weight: 600; text-align: right; }
+.st-key-house_preview [data-testid="stDeckGlJsonChart"], .st-key-house_preview iframe { border-radius: 12px; overflow: hidden; border: 1px solid var(--c360-border); }
+/* Vorschau ist eine feste Ansicht: Zoom-Knöpfe ausblenden, Kartenquelle (i) bleibt sichtbar */
+.st-key-house_preview .mapboxgl-ctrl-group { display: none; }
+.c360-preview-empty { height: 260px; display: flex; flex-direction: column; gap: 0.5rem; align-items: center; justify-content: center;
+  text-align: center; padding: 1rem; color: var(--c360-muted); background: var(--c360-card); border: 1px dashed var(--c360-border); border-radius: 12px; }
 .c360-benefit {
   display: flex; align-items: center; gap: 0.55rem; margin-top: 0.9rem;
   color: var(--c360-green-text);
@@ -419,8 +487,8 @@ html[data-house-panel="hidden"] .st-key-house_panel { opacity: 0; visibility: hi
 }
 .c360-cov-card .c360-icon-circle { width: 36px; height: 36px; border-radius: 8px; background: var(--c360-primary-soft); color: var(--c360-primary-strong); }
 .c360-cov-card > div { min-width: 0; }
-.c360-cov-check { background: var(--c360-orange-soft); border-color: var(--c360-orange-border); }
-.c360-cov-check .c360-icon-circle { background: var(--c360-card); }
+.c360-cov-check, .c360-cov-review { background: var(--c360-orange-soft); border-color: var(--c360-orange-border); }
+.c360-cov-check .c360-icon-circle, .c360-cov-review .c360-icon-circle { background: var(--c360-card); }
 .c360-cov-chevron { margin-left: auto; }
 .c360-cov-label { color: var(--c360-navy); font-weight: 600; font-size: 0.88rem; margin-bottom: 0.3rem; overflow-wrap: anywhere; }
 .c360-status { display: inline-flex; align-items: center; gap: 0.35rem; font-weight: 500; font-size: 0.78rem; }
@@ -430,8 +498,8 @@ html[data-house-panel="hidden"] .st-key-house_panel { opacity: 0; visibility: hi
 }
 .c360-status-protected { color: var(--c360-green-text); }
 .c360-status-protected .c360-status-dot { background: var(--c360-green); }
-.c360-status-check { color: var(--c360-orange-text); }
-.c360-status-check .c360-status-dot { background: var(--c360-orange); }
+.c360-status-check, .c360-status-review { color: var(--c360-orange-text); }
+.c360-status-check .c360-status-dot, .c360-status-review .c360-status-dot { background: var(--c360-orange); }
 .c360-status-missing { color: var(--c360-muted); }
 .c360-status-missing .c360-status-dot { background: #94A3B8; }
 
@@ -487,21 +555,29 @@ html[data-house-panel="hidden"] .st-key-house_panel { opacity: 0; visibility: hi
 [data-testid="stMetricLabel"] p { color: var(--c360-muted); font-size: 0.82rem; }
 [data-testid="stMetricValue"] { color: var(--c360-navy); font-weight: 800; font-size: 1.4rem; }
 
-/* Segment-Umschalter Übersicht | Digital Twin */
-.st-key-detail_tab button[aria-checked="true"], .st-key-detail_tab [data-testid="stBaseButton-segmented_controlActive"] {
-  background: var(--c360-primary-soft); color: var(--c360-primary-strong); border-color: var(--c360-primary-strong);
+/* Umschalter Personen-Twin | Wohn-Twin: trennt den gemeinsamen Kopf von der Twin-Ansicht */
+/* !important: Streamlits eigener Stil für die aktive Option ist spezifischer */
+.st-key-detail_tab button[aria-checked="true"] {
+  background: var(--c360-primary-strong) !important; color: #FFFFFF !important; border-color: var(--c360-primary-strong) !important;
 }
-.st-key-detail_tab { padding-bottom: 0.75rem; border-bottom: 1px solid var(--c360-border); }
-.st-key-detail_tab button { min-height: 40px; padding: 0.4rem 1.1rem; }
+.st-key-detail_tab button[aria-checked="true"] p, .st-key-detail_tab button[aria-checked="true"] [data-testid="stIconMaterial"] { color: #FFFFFF; }
+.st-key-detail_tab { margin-top: 0.6rem; margin-bottom: 0.25rem; }
+.st-key-detail_tab button { height: 44px; min-height: 44px; padding: 0 1.4rem; margin: 0 !important; box-shadow: none !important; outline: none; }
+/* Volle Breite, beide Hälften gleich breit (unabhängig von der Textlänge) */
+.st-key-detail_tab button { flex: 1 1 0; min-width: 0; }
+.st-key-detail_tab button:focus-visible { outline: 2px solid var(--c360-primary); outline-offset: 2px; }
+.st-key-detail_tab button p { font-size: 0.95rem; font-weight: 600; }
 .st-key-detail_panel h3 { font-size: 1.1rem; font-weight: 700; color: var(--c360-navy); letter-spacing: 0; }
 .st-key-detail_panel [data-testid="stCaptionContainer"] { font-size: 0.8rem; }
 
-.c360-twin-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 4px 0 12px; }
-.c360-twin-eyebrow { font-size: 0.72rem; font-weight: 600; color: var(--c360-muted); }
-.c360-twin-heading h3 { margin: 3px 0 0; padding: 0; }
-.c360-twin-count { display: inline-flex; align-items: center; gap: 7px; font-size: 0.78rem; color: var(--c360-primary-strong); }
-.c360-twin-count .c360-icon { width: 18px; height: 18px; }
 .st-key-twin_kpis { padding: 12px 0 18px; border-top: 1px solid var(--c360-border); border-bottom: 1px solid var(--c360-border); }
+/* Haus-Twin neben der 3D-Karte: kompakte Kennzahlen, Faktentabelle ohne Kopfzeile */
+.st-key-house_card [data-testid="stMetric"] { min-height: 0; padding: 0.7rem 0.9rem; }
+.st-key-house_map_box { min-height: 560px; }
+.st-key-house_clock_bar h4 { padding: 0; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.st-key-house_clock_progress { flex: 1 1 0; min-width: 0; }
+.st-key-house_map_box [data-testid="stDeckGlJsonChart"] { min-height: 560px; }
+.st-key-house_card [data-testid="stTable"] thead { display: none; }
 .st-key-twin_kpis [data-testid="stMetric"] { background: transparent; border: 0; border-radius: 0; padding: 0 12px; min-height: 106px; }
 .st-key-twin_kpis [data-testid="stMetricValue"] > div { white-space: normal; overflow-wrap: anywhere; line-height: 1.35; }
 .st-key-twin_kpis [data-testid="stMetricDelta"] > div { white-space: normal; }
@@ -599,7 +675,7 @@ html[data-house-panel="hidden"] .st-key-house_panel { opacity: 0; visibility: hi
 .c360-status-pill { border-radius: 10px; padding: 0.45rem 0.9rem; }
 .c360-status-pill .c360-status { font-size: 1.1rem; font-weight: 600; }
 .c360-status-pill-protected { background: var(--c360-green-soft); }
-.c360-status-pill-check { background: var(--c360-orange-tint); }
+.c360-status-pill-check, .c360-status-pill-review { background: var(--c360-orange-tint); }
 .c360-status-pill-missing { background: var(--c360-grey-soft); }
 
 /* Kennzahlen-Karten */
@@ -675,11 +751,8 @@ html[data-house-panel="hidden"] .st-key-house_panel { opacity: 0; visibility: hi
 /* 13. Responsive Verhalten: bei schmalen Fenstern untereinander statt nebeneinander */
 @media (max-width: 1100px) {
   [data-testid="stMainBlockContainer"] { padding: 1.25rem !important; }
-  .st-key-profile_row > [data-testid="stHorizontalBlock"],
   [class*="st-key-reco_box_"] > [data-testid="stHorizontalBlock"] { flex-direction: column; }
-  .st-key-profile_row > [data-testid="stHorizontalBlock"] > [data-testid="stColumn"],
   [class*="st-key-reco_box_"] > [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] { width: 100%; flex: 1 1 auto; }
-  .st-key-profile_row [data-testid="stColumn"]:last-child,
   [class*="st-key-reco_box_"] [data-testid="stColumn"]:last-child { border-left: 0; padding-left: 0; }
 }
 @media (max-width: 900px) {
@@ -712,8 +785,6 @@ html[data-house-panel="hidden"] .st-key-house_panel { opacity: 0; visibility: hi
   .c360-greeting { font-size: 1.5rem; }
   .c360-guide-grid, .c360-detail-grid { grid-template-columns: minmax(0, 1fr); }
   .c360-profile-meta, .c360-reco-text, .c360-side-text { overflow-wrap: anywhere; }
-  .st-key-profile_row [data-testid="stColumn"]:last-child,
-  .st-key-profile_row [data-testid="column"]:last-child,
   [class*="st-key-reco_box_"] [data-testid="stColumn"]:last-child,
   [class*="st-key-reco_box_"] [data-testid="column"]:last-child,
   .st-key-act_side {

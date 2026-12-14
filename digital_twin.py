@@ -17,12 +17,16 @@ from models import (
 )
 import forecast as _forecast
 import similarity as _similarity
+import texts
 
 
 class DigitalTwin:
-    def __init__(self, customer: Customer, config_path: str = "config.toml"):
+    """Digital Twin eines Kunden. lang wählt die Sprache aller Texte (texts.toml); Deutsch ist Standard."""
+
+    def __init__(self, customer: Customer, config_path: str = "config.toml", lang: str = texts.DEFAULT_LANGUAGE):
         self.customer = customer
         self.config = tomllib.loads(Path(config_path).read_text(encoding="utf-8"))
+        self.lang = lang
         self._similar_cache: dict[str, SimilarityPrediction] | None = None
 
     @property
@@ -49,12 +53,14 @@ class DigitalTwin:
         since = self.days_since(event_type)
         return since is not None and since < days
 
-    # ---- Schadenfälle (incidents.csv) ----
-    CLAIM_LABELS = {"burglary": "Einbruch", "attempted_burglary": "Einbruchsversuch", "theft": "Diebstahl",
-                    "bicycle_theft": "Fahrraddiebstahl", "vehicle_theft": "Kfz-Diebstahl", "fire": "Brand",
-                    "lightning_surge": "Überspannung", "water_damage": "Leitungswasser", "vandalism": "Vandalismus",
-                    "glass_breakage": "Glasbruch", "cyber_fraud": "Online-Betrug"}
+    def text(self, key: str, **values) -> str:
+        """Text aus texts.toml in der Sprache dieses Twins."""
+        return texts.text(key, self.lang, **values)
 
+    def label(self, path: str, name) -> str:
+        return texts.label(path, name, self.lang)
+
+    # ---- Schadenfälle (incidents.csv) ----
     def last_claim(self, status: str | None = None):
         """Jüngster Schadenfall, optional nur mit diesem Status (z. B. 'rejected'); None wenn keiner."""
         claims = [c for c in self.customer.incidents if status is None or c.claim_status == status]
@@ -65,7 +71,7 @@ class DigitalTwin:
         return (TODAY - claim.date).days if claim else None
 
     def claim_label(self, claim) -> str:
-        return self.CLAIM_LABELS.get(claim.type, claim.type) if claim else ""
+        return self.label("engine.claim", claim.type) if claim else ""
 
     def risks(self) -> dict[str, Risk]:
         output = {}
@@ -73,7 +79,7 @@ class DigitalTwin:
             probability, drivers = self._evaluate(config)
             output[key] = Risk(
                 key,
-                config["label"],
+                self.label("engine.hazard", key),
                 probability,
                 round(probability * config["avg_damage_eur"]),
                 drivers,
@@ -84,7 +90,7 @@ class DigitalTwin:
         output = {}
         for key, config in self.config["life_events"].items():
             probability, drivers = self._evaluate(config)
-            output[key] = EventPrediction(key, config["label"], probability, drivers)
+            output[key] = EventPrediction(key, self.label("engine.forecast_event", key), probability, drivers)
         return output
 
     def similar_events(self, k: int = 5) -> dict[str, SimilarityPrediction]:
@@ -102,7 +108,7 @@ class DigitalTwin:
             metric: RegionalTrend(
                 metric, region,
                 round(_forecast.trend_pct(metric, region), 1),
-                _forecast.trend_label(metric, region),
+                _forecast.trend_label(metric, region, self.lang),
                 _forecast.forecast(metric, region, steps),
             )
             for metric in _forecast.METRICS
@@ -121,11 +127,11 @@ class DigitalTwin:
         similar = self.similar_events()
         trends = self.regional_trends()
         if not recs:
-            weak = [f"{event_label(p.event)}: {p.p_12m:.0%} laut ähnlichen Kunden" for p in similar.values() if p.p_12m >= 0.5]
+            weak = [self.text("engine.nba.weak", label=event_label(p.event, self.lang), p=p.p_12m)
+                    for p in similar.values() if p.p_12m >= 0.5]
             return NextBestAction(
-                "none", "Keine Aktion", "", "none", "Nächste Prüfung in 90 Tagen", 0.8,
-                "Keine Deckungslücke, kein erhöhtes Risiko und kein aktuelles Life Event erkannt.",
-                weak or ["Alle Signale unauffällig"], [],
+                "none", self.text("engine.nba.none_label"), "", "none", self.text("engine.nba.none_timing"), 0.8,
+                self.text("engine.nba.none_reason"), weak or [self.text("engine.nba.all_quiet")], [],
             )
         top = recs[0]
         signals: list[str] = []
@@ -133,35 +139,39 @@ class DigitalTwin:
 
         # 0. Schadenfälle als Fakt
         for claim in sorted(self.customer.incidents, key=lambda c: c.date, reverse=True)[:2]:
-            status = {"rejected": "abgelehnt", "in_review": "in Prüfung", "settled": "reguliert"}.get(claim.claim_status, claim.claim_status)
-            amount = f"{claim.damage_eur:,.0f}".replace(",", ".")
-            signals.append(f"Schadenfall {self.claim_label(claim)} am {claim.date:%d.%m.%Y}, {amount} €, {status}")
+            signals.append(self.text("engine.nba.claim_signal", label=self.claim_label(claim),
+                                     date=texts.date(claim.date, self.lang),
+                                     amount=texts.number(claim.damage_eur, self.lang),
+                                     status=self.label("engine.claim_status", claim.claim_status)))
 
         # 1. Life Events als Fakt
         recent = [e for e in self.customer.life_events if (TODAY - e.date).days <= 365]
         for e in sorted(recent, key=lambda e: e.date, reverse=True)[:2]:
-            signals.append(f"Life Event {event_label(e.type)} am {e.date:%d.%m.%Y}")
+            signals.append(self.text("engine.nba.event_signal", label=event_label(e.type, self.lang),
+                                     date=texts.date(e.date, self.lang)))
             if top.category == "cross_sell":
                 confidence = 0.9
         # 2. Treiber der zugehörigen Gefahr
         for hazard, risk in self.risks().items():
             if risk.drivers and risk.p_12m >= 0.03:
-                signals.append(f"{risk.label} {risk.p_12m:.0%} in 12 Mon.: " + ", ".join(risk.drivers))
+                signals.append(self.text("engine.nba.risk_signal", label=risk.label, p=risk.p_12m,
+                                         drivers=", ".join(risk.drivers)))
         # 3. Ähnliche Kunden
         for ev, pred in similar.items():
             hits = [n["id"] for n in pred.neighbors if n["had_event"]]
             if pred.p_12m >= 0.5:
-                signals.append(f"{len(hits)} von {len(pred.neighbors)} ähnlichen Kunden hatten {event_label(ev)} ({', '.join(hits[:3])})")
+                signals.append(self.text("engine.nba.similar_signal", hits=len(hits), n=len(pred.neighbors),
+                                         label=event_label(ev, self.lang), ids=", ".join(hits[:3])))
                 confidence = min(1.0, confidence + 0.05)
         # 4. Regionaler Trend
         for metric, tr in trends.items():
             if metric != "kuendigungen" and tr.pct_per_year >= 10:
-                signals.append(f"Region {tr.region}: {metric} {tr.label}")
+                signals.append(self.text("engine.nba.region_signal", region=self.label("region", tr.region),
+                                         metric=self.label("engine.metric", metric), trend=tr.label))
 
-        timing = {1: "Diese Woche", 2: "Diesen Monat", 3: "Beim nächsten Kontakt"}.get(top.priority, "Beim nächsten Kontakt")
+        timing = self.text(f"engine.nba.timing_{top.priority if top.priority in (1, 2, 3) else 3}")
         action_type = {"retention": "retention", "prevention": "risk", "gap": "talk", "cross_sell": "offer"}.get(top.category, "talk")
-        label = {"retention": "Kundenbindung sichern", "risk": "Risikogespräch", "talk": "Deckungslücke besprechen",
-                 "offer": "Angebot unterbreiten"}[action_type]
+        label = self.text(f"engine.nba.action_{action_type}")
         return NextBestAction(
             action_type, label, top.product, top.category, timing, round(confidence, 2), top.reason,
             signals[:6], [f"{r.product}: {r.reason}" for r in recs[1:4]],
@@ -172,10 +182,12 @@ class DigitalTwin:
         recommendations = []
         for rule in self.config["recommendations"]:
             if eval(rule["when"], namespace):
-                reason = eval(f'f"""{rule["text"]}"""', namespace)
+                template = texts.raw(f"engine.rec.{rule['key']}", self.lang)
+                reason = eval(f'f"""{template}"""', namespace)
                 recommendations.append(
                     Recommendation(
-                        rule["priority"], rule["category"], rule["product"], reason
+                        rule["priority"], rule["category"], self.text(f"engine.product.{rule['key']}"), reason,
+                        rule["key"],
                     )
                 )
         return sorted(recommendations, key=lambda recommendation: recommendation.priority)
@@ -183,7 +195,7 @@ class DigitalTwin:
     def _evaluate(self, config: dict) -> tuple[float, dict[str, float]]:
         namespace = self._namespace()
         drivers = {
-            factor["name"]: factor["factor"]
+            self.label("engine.driver", factor["key"]): factor["factor"]
             for factor in config.get("factors", [])
             if eval(factor["when"], namespace)
         }
@@ -202,7 +214,8 @@ class DigitalTwin:
             "has": self.has,
             "days_since": self.days_since,
             "recent": self.recent,
-            "event_label": event_label,
+            "event_label": lambda event: event_label(event, self.lang),
+            "region": lambda name: self.label("region", name),
             "risk": lambda hazard: self._evaluate(self.config["hazards"][hazard])[0],
             "event_p": lambda event: self._evaluate(self.config["life_events"][event])[0],
             "drivers": lambda hazard: list(
@@ -215,5 +228,6 @@ class DigitalTwin:
             "similar_p": lambda event: self.similar_events().get(event).p_12m if event in self.similar_events() else 0.0,
             "similar_ids": lambda event: [n["id"] for n in self.similar_events()[event].neighbors if n["had_event"]] if event in self.similar_events() else [],
             "trend": lambda metric: self.regional_trends().get(metric).pct_per_year if metric in self.regional_trends() else 0.0,
-            "trend_label": lambda metric: self.regional_trends().get(metric).label if metric in self.regional_trends() else "unbekannt",
+            "trend_label": lambda metric: (self.regional_trends().get(metric).label if metric in self.regional_trends()
+                                           else self.text("engine.nba.unknown")),
         }

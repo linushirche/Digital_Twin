@@ -6,7 +6,8 @@
 | `data_loader.py` | KI-Gruppe | CSV-Dateien laden und `Customer`-Objekte erstellen |
 | `digital_twin.py` | KI-Gruppe | Risiko-, Life-Event- und Empfehlungslogik |
 | `interface.py` | UI-Gruppe | Kunden auswählen und Twin-Ergebnisse ausgeben |
-| `config.toml` | KI-Gruppe | alle Raten, Faktoren, Regeln, Texte |
+| `config.toml` | KI-Gruppe | alle Raten, Faktoren, Regeln |
+| `texts.toml` | beide | alle angezeigten Texte, Deutsch und Englisch (`texts.py` liest sie, `test_texts.py` prüft sie) |
 | `example.py` | UI-Gruppe als Vorlage | zeigt jeden Aufruf einmal |
 
 ## Für die UI-Gruppe
@@ -38,15 +39,19 @@ Alles in `config.toml`:
 - **Neue Gefahr**: Block `[hazards.xyz]` mit `base_per_month`, `avg_damage_eur`, `factors`
 - **Neues Life Event**: Block `[life_events.xyz]` mit `base_per_month`, `factors` (Prognose) und eine
   `[[recommendations]]`-Regel, die greift, wenn das Event gemeldet wurde, z. B. `when = "recent('xyz', 365)"`.
-  Schlüssel wie in `life_events.csv`; den deutschen Namen in `models.py` (`EVENT_LABELS`) eintragen.
+  Schlüssel wie in `life_events.csv`; den Namen in `texts.toml` unter `[engine.event]` eintragen (de und en).
   Vorhanden: `kind`, `auto`, `moving_home`, `household_change`, `new_pet`, `mobility_change`, `home_renovation`,
   `marriage`, `retirement`; gemeldete Risikosignale `weather_risk` und `burglary_risk` (erhöhen Hochwasser bzw. Einbruch)
   sowie `behavior_change`. Ältere Portal-Schlüssel (`umzug`, `heirat`, `hund`) werden beim Laden umgeschrieben.
-- **Neue Empfehlung**: `[[recommendations]]` mit `when` (Python-Ausdruck) und `text` (f-String)
-- **Zahlen oder Texte ändern**: direkt im Block
+- **Neue Empfehlung**: `[[recommendations]]` mit `key` und `when` (Python-Ausdruck); Produktname unter
+  `[engine.product]` und Begründung (f-String) unter `[engine.rec]` in `texts.toml`, jeweils de und en
+- **Neuer Treiber**: `{ key = "…", when = "…", factor = … }`, Text unter `[engine.driver]`
+- **Zahlen ändern**: direkt im Block; **Texte ändern**: in `texts.toml`
 
 Rechnung: `p_12m = 1 - (1 - base_per_month × alle zutreffenden Faktoren)^12`.
-Faktor < 1 senkt, > 1 erhöht. Was in `when`/`text` erlaubt ist, steht oben in `config.toml`.
+Faktor < 1 senkt, > 1 erhöht. Was in `when` und in den Begründungen erlaubt ist, steht oben in `config.toml`.
+`DigitalTwin(customer, lang="en")` liefert alle Texte auf Englisch; ohne `lang` Deutsch.
+Nach Textänderungen: `.venv/bin/python test_texts.py`.
 
 Neue Eingabefelder (z. B. Wassersensor): Dataclass in `models.py` erweitern, Loader in `data_loader.py` anpassen, dann in `config.toml` nutzen.
 
@@ -74,7 +79,7 @@ Zusätzliche Quelldateien wie `incidents.csv` werden unverändert kopiert, nicht
 
 `house_twins.py` macht aus echten Gebäudegrundrissen (OpenStreetMap, `generated_demodata/erlangen_buildings.json`)
 Haus-Twins als 3D-Quader und berechnet ein Live-Blitzrisiko für ein simuliertes Gewitter. Anzeige im Dashboard:
-Reiter **Digital Twin → Haus-Twins 3D**.
+Umschalter **Wohn-Twin → Reiter Haus-Twins 3D**.
 
 - **Quader:** Länge und Breite aus dem Grundriss, Höhe aus den Geschossen (Kundendaten aus `houses.csv`, sonst OSM, sonst Annahme).
 - **Fangfläche nach IEC 62305-2** aus L × B × H: so gehen die Hausmaße ins Risiko ein.
@@ -83,14 +88,21 @@ Reiter **Digital Twin → Haus-Twins 3D**.
 - **Kundenbezug:** Der Reiter zeigt oben, wessen Haus wir ansehen (der Kunde aus dem Dashboard), markiert es auf der
   Karte blau mit Namensschild und zeigt seinen Haus-Twin direkt neben der Karte. Ein Klick auf ein anderes Haus zeigt
   dessen Twin, „Zurück“ führt wieder zum Kundenhaus.
-- **Darstellung:** Risiko als Farbe oder als Höhe + Farbe (Aufsatz auf dem Dach, 10 m entsprechen 5 %).
-- **Steuerpanel** links neben der Karte: erscheint erst, wenn man bis zur Karte scrollt, auf Höhe der Kartenoberkante,
-  und bleibt dann oben stehen (unter 900 px Breite normal unter der Kundenliste). Inhalt: Uhrzeit mit Zeitschieber,
-  Abspielen/Anhalten, Minute zurück/vor, Sprung auf den Demo-Start, Ansicht, Legende sowie zugeklappt Kartenebenen
-  und Teilnahmequote.
-- **Demo-Geschichte (Anna, C0021, Bismarckstraße 6):** Anna hat keinen Blitzableiter. Jonas Bauer (C0002) wohnt auf der
-  Zugbahn vor ihr und hat einen. Um 17:46 melden die Blitzableiter in seiner Gegend Einschläge, für Anna kommt das
-  Gewitter in Sicht; ab 17:48 liegt ihr Risiko über 5 % und der Berater kann sie warnen.
+- **Demo-Zeitablauf:** Die Karte spielt das Gewitter von selbst ab (Einstieg 17:45 Uhr, eine Minute je 1,2 s,
+  dann in Schleife über den Zeitraum von `lightning_reports.csv`: eine Minute vor der ersten Meldung bis 5 Minuten nach
+  der letzten), aktuelles Risiko als Farbe. Der Kasten über der Karte zeigt Uhrzeit und Fortschritt und hat
+  Pause/Start (Konstanten oben in `dashboard/components/house_view.py`).
+- **Nur Allianz-Kunden melden:** Blitzableiter haben nur Allianz-Häuser: alle Demo-Kunden aus `customers.csv` (außer
+  Anna) plus 45 % der übrigen Wohngebäude als Kunden ohne Detailprofil. Gewerbe, öffentliche Gebäude und Nicht-Kunden
+  melden nichts, bekommen aber aus dem Kundennetz ebenfalls ein Risiko.
+- **Demo-Geschichte (Anna, C0021, Bismarckstraße 6):** Anna ist Allianz-Kundin ohne Blitzableiter. Ab 17:45 melden
+  Kunden auf der Zugbahn Einschläge; das Gewitter erreicht Anna laut Prognose in 6, dann 4, dann 2 Minuten. Um 17:47
+  liegt ihr Risiko über 5 % und der Berater kann sie warnen.
+- **Meldungen aus einer Datei (simulierter IoT-Eingang):** `sensor_feed.py` schreibt die Einschläge, die die
+  Blitzableiter während des simulierten Gewitters melden würden, nach `generated_demodata/lightning_reports.csv`
+  (Zeit, Sensor, Haus, Kunde, Stromstärke, Ort). Der Haus-Twin rechnet nur mit dieser Datei; in echt käme sie aus dem
+  IoT-Hub. Das Dashboard schreibt sie selbst neu, wenn sie fehlt oder Gebäude, Kunden oder Code neuer sind;
+  von Hand: `python sensor_feed.py`. Neben der Karte zeigt „Eingang Blitzableiter“ die jüngsten Meldungen.
 - Alle Annahmen stehen als Konstanten oben in `house_twins.py`. Test: `python house_twins.py`.
 - Grundrisse neu laden (anderer Ausschnitt): `python tools/fetch_osm_buildings.py --bbox S W N E`. Daten © OpenStreetMap-Mitwirkende, ODbL.
 

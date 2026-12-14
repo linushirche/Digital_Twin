@@ -1,121 +1,105 @@
 """
-Kundendetailansicht (rechte Spalte): Profil, wichtigste Empfehlung,
-Gesprächsvorbereitung, aktuelle Absicherung und Ereignis-Timeline.
+Kundendetailansicht (rechte Spalte).
 
-Alle Inhalte stammen aus dem übergebenen Customer-Objekt. Ein Kundenwechsel
-in der Liste aktualisiert diesen Bereich daher automatisch.
+Oben steht, was unabhängig von der Ansicht gilt: nächster Schritt (mit „Warum sehe ich das?“) und Gesprächsvorbereitung.
+Darunter wählt der Berater, welchen Twin er sich ansieht:
+
+    Person  Steckbrief mit Lebensereignissen, Absicherung der Person (Haftpflicht, Kfz), Lebensereignisse, Life-Event-Prognosen, ähnliche Kunden
+    Haus    Gebäude, Absicherung von Wohnung und Hausrat (Hausrat, Elementar), Schäden und Meldungen,
+            Gefahren-Prognosen, regionale Risiken, Haus-Twins 3D
+
+Regel für die Zuordnung: Wirkt etwas auf den Ort, gehört es zum Haus; hängt es an der Lebenslage, zur Person.
+Alle Inhalte stammen aus dem übergebenen Customer-Objekt (data/twin_data.py).
 """
 from __future__ import annotations
 
 import streamlit as st
 
 from components.ai import ai_available, conversation_report
-from components.twin_view import render_twin_comparison
+from components.house_view import render_house_preview, render_house_twins
+from components.region_view import render_region_view
+from components.twin_view import GROUP_EVENT, GROUP_RISK, render_prognosis, render_similar
 from components.ui import category_class, esc, html_list, icon, render_html, status_badge
-from data.mock_data import Customer
+from data.mock_data import Customer, Event
 from i18n import t, tr
 from state import open_coverage, toggle_guide
 
+# Spaltenaufteilung von Kundenkopf und „Nächster Schritt“ (müssen gleich sein, sonst stehen die Trenner versetzt).
+NEXT_STEP_COLUMNS = [1.7, 1]
+
+# Die beiden Twins eines Kunden mit Symbol für den Umschalter.
+TWIN_SCOPES = {"person": ":material/person:", "house": ":material/home:"}
+
 
 # Einstiegspunkt der Detailansicht; setzt die Bereiche in fester Reihenfolge zusammen.
-def render_customer_detail(customer: Customer, side=None) -> None:
-    """Rendert alle Bereiche der Detailansicht für den ausgewählten Kunden.
-
-    side: Container unter der Kundenliste für Steuerung und Legende einzelner Reiter (optional).
-    """
+def render_customer_detail(customer: Customer) -> None:
+    """Rendert Kopf, nächsten Schritt und die gewählte Twin-Ansicht (Person oder Haus)."""
     with st.container(key="detail_panel"):
-        render_customer_header(customer)
-        tab = st.segmented_control(
-            t("detail_tabs"),
-            options=["overview", "twin"],
-            format_func=lambda key: t(f"tab_{key}"),
-            key="detail_tab",
-            label_visibility="collapsed",
-        )
-        if tab == "twin":
-            render_twin_comparison(customer.id, side=side)
-            return
-        render_recommendation(customer)
-        render_next_action(customer)
+        render_next_step(customer)
         if st.session_state.guide_open and not render_ai_report(customer):
             render_conversation_guide(customer)      # regelbasierter Leitfaden als Fallback
-        render_coverage_cards(customer)
-        render_timeline(customer)
+        scope = st.segmented_control(
+            t("twin_scope"),
+            options=list(TWIN_SCOPES),
+            format_func=lambda key: f"{TWIN_SCOPES[key]} {t(f'scope_{key}')}",
+            key="detail_tab",
+            required=True,
+            label_visibility="collapsed",
+            width="stretch",
+            persist_state="page",    # bleibt erhalten, während die Versicherungsdetailseite offen ist
+        )
+        if scope == "house":
+            render_house_twin(customer)
+        else:
+            render_person_twin(customer)
 
 
 # ------------------------------------------------------------
-# Kundenprofil und Begründung („Warum sehe ich das?“)
+# Nächster Schritt (Handlungsempfehlung aus dem Digital Twin)
 # ------------------------------------------------------------
 
-# Profilzeile mit Avatar, Name und Eckdaten; rechts letzter Kontakt und Erklärung.
-def render_customer_header(customer: Customer) -> None:
-    """Zeigt Name, Alter, Ort und Wohnsituation sowie die Herkunft der Empfehlung."""
-    with st.container(key="profile_row"):
-        left, right = st.columns([1.5, 1], vertical_alignment="top")
-        with left:
-            render_html(
-                f"""
-                <div class="c360-profile">
-                    <span class="c360-avatar">{icon("user")}</span>
-                    <div>
-                        <div class="c360-profile-name" role="heading" aria-level="2">{esc(customer.name)}</div>
-                        <div class="c360-customer-id">{esc(customer.id)}</div>
-                        <div class="c360-profile-meta">{t("years", n=customer.age)}<span class="c360-sep">·</span>{esc(customer.city)}<span class="c360-sep">·</span>{esc(customer.housing)}</div>
-                    </div>
-                </div>
-                """
-            )
-        with right:
-            render_html(
-                f'<div class="c360-meta-line">{icon("map_pin")}'
-                f"<span>{t('last_contact', date=esc(customer.last_contact))}</span></div>"
-            )
-            # Der Expander ersetzt den Link „Warum sehe ich das?“ und erklärt die Datenbasis.
-            with st.container(key="why_box"):
-                with st.expander(t("why_see_this"), icon=":material/help_outline:"):
-                    render_html(
-                        f"""
-                        <div class="c360-why">
-                            <div class="c360-why-title">{t("why_title")}</div>
-                            {html_list(customer.explanation)}
-                            <div class="c360-note">{icon("info", "c360-icon c360-icon-sm")}<span>{t("why_note")}</span></div>
-                        </div>
-                        """
-                    )
-            render_html(f'<div class="c360-sources">{" · ".join(esc(s) for s in customer.sources)}</div>')
-
-
-# ------------------------------------------------------------
-# Hauptempfehlung „Das Wichtigste jetzt“
-# ------------------------------------------------------------
-
-# Große Empfehlungskarte; Farbe richtet sich nach der Kategorie des Kunden.
-def render_recommendation(customer: Customer) -> None:
-    """Zeigt Situation, Empfehlung, Kundennutzen und den Button zur Gesprächsvorbereitung."""
-    situation = "".join(f"<span>{esc(line)}</span>" for line in customer.situation)
+# Ein Block für die Kernfrage des Beraters: was tun, warum, wann, wie sicher, mit welchem Nutzen.
+def render_next_step(customer: Customer) -> None:
+    """Zeigt die empfohlene Handlung mit Begründung, Zeitpunkt, Konfidenz, Belegen und weiteren Themen."""
+    action = customer.next_action or {}
+    has_action = bool(action) and action.get("action_type") != "none"
+    if has_action:
+        title = esc(action["label"]) + (" · " + esc(action["product"]) if action.get("product") else "")
+        reason = esc(action["reason"])
+        timing = esc(action["timing"])
+        confidence = t("percent", n=int(round(action["confidence"] * 100)))
+    else:
+        title = esc(customer.headline)
+        reason = "".join(f"<span>{esc(line)}</span>" for line in customer.situation)
+        timing, confidence = esc(customer.urgency), "–"
+    signals = action.get("signals") or []
+    alternatives = action.get("alternatives") or []
+    category = category_class(customer.category)
     with st.container(key=f"reco_box_{customer.category}"):
-        left, right = st.columns([1.7, 1], gap="medium")
+        left, right = st.columns(NEXT_STEP_COLUMNS, gap="medium")
         with left:
             render_html(
                 f"""
-                <div class="c360-reco {category_class(customer.category)}">
+                <div class="c360-reco {category}">
                     <div class="c360-reco-head">
                         <span class="c360-icon-circle c360-icon-circle-lg">{icon(customer.topic_icon)}</span>
                         <div>
-                            <div class="c360-kicker">{t("most_important_now")}</div>
-                            <div class="c360-reco-title" role="heading" aria-level="2">{esc(customer.headline)}</div>
+                            <div class="c360-kicker">{t("next_step")}</div>
+                            <div class="c360-reco-title" role="heading" aria-level="2">{title}</div>
                         </div>
                     </div>
-                    <div class="c360-reco-text">{situation}</div>
+                    <div class="c360-reco-text"><span>{reason}</span></div>
                 </div>
                 """
             )
         with right:
             render_html(
                 f"""
-                <div class="c360-reco-side {category_class(customer.category)}">
-                    <div class="c360-side-title">{t("recommendation")}</div>
-                    <div class="c360-side-text">{esc(customer.recommendation)}</div>
+                <div class="c360-reco-side {category}">
+                    <dl class="c360-next-facts">
+                        <div><dt>{t("nba_timing")}</dt><dd>{timing}</dd></div>
+                        <div><dt>{t("nba_confidence")}</dt><dd>{confidence}</dd></div>
+                    </dl>
                     <div class="c360-benefit">{icon("shield", "c360-icon c360-icon-sm")}<span>{t("customer_benefit", text=esc(customer.benefit))}</span></div>
                 </div>
                 """
@@ -128,45 +112,21 @@ def render_recommendation(customer: Customer) -> None:
                 icon=":material/description:",
                 on_click=toggle_guide,
             )
-
-
-# ------------------------------------------------------------
-# Handlungsempfehlung aus dem Digital Twin (Next Best Action)
-# ------------------------------------------------------------
-
-ACTION_ICONS = {"retention": "heart", "risk": "warning", "talk": "shield", "offer": "target", "none": "check"}
-
-
-def render_next_action(customer: Customer) -> None:
-    """Zeigt die eine empfohlene Handlung mit Zeitpunkt, Konfidenz, Belegen und Alternativen."""
-    action = customer.next_action
-    if not action:
-        return
-    signals = html_list(action["signals"]) if action["signals"] else ""
-    alternatives = html_list(action["alternatives"]) if action["alternatives"] else f"<p class=\"c360-muted\">{t('nba_no_alternatives')}</p>"
-    confidence = int(round(action["confidence"] * 100))
-    category = action["category"] if action["category"] != "none" else "cross_sell"
-    with st.container(key="nba_box"):
-        render_html(
-            f"""
-            <div class="c360-reco {category_class(category)}" style="margin-top:12px">
-                <div class="c360-reco-head">
-                    <span class="c360-icon-circle c360-icon-circle-lg">{icon(ACTION_ICONS.get(action["action_type"], "info"))}</span>
-                    <div>
-                        <div class="c360-kicker">{t("nba_title")}</div>
-                        <div class="c360-reco-title" role="heading" aria-level="2">{esc(action["label"])}{(" · " + esc(action["product"])) if action["product"] else ""}</div>
-                    </div>
-                </div>
-                <div class="c360-reco-text"><span>{esc(action["reason"])}</span></div>
-                <div class="c360-goal"><strong>{t("nba_timing")}:</strong> {esc(action["timing"])} &nbsp;·&nbsp;
-                    <strong>{t("nba_confidence")}:</strong> {confidence} %</div>
-                <div class="c360-guide-grid" style="margin-top:10px">
-                    <div><div class="c360-label">{t("nba_signals")}</div>{signals}</div>
-                    <div><div class="c360-label">{t("nba_alternatives")}</div>{alternatives}</div>
-                </div>
-            </div>
-            """
-        )
+        # Standardmäßig eingeklappt: der Berater sieht zuerst nur, was zu tun ist.
+        # Darin auch „Warum sehe ich das?“: welche Daten zur Empfehlung geführt haben (früher im Kundenkopf).
+        more = html_list(alternatives) if alternatives else f'<p class="c360-muted">{t("nba_no_alternatives")}</p>'
+        evidence = (
+            f'<div><div class="c360-label">{t("nba_signals")}</div>{html_list(signals)}</div>'
+            f'<div><div class="c360-label">{t("nba_alternatives")}</div>{more}</div>'
+        ) if signals or alternatives else ""
+        sources = " · ".join(esc(s) for s in customer.sources)
+        with st.expander(t("nba_details"), key=f"next_evidence_{customer.id}"):
+            render_html(
+                f'<div class="c360-guide-grid c360-next-evidence">{evidence}'
+                f'<div class="c360-why"><div class="c360-label">{t("why_see_this")}</div>'
+                f'{html_list(customer.explanation)}<div class="c360-sources">{sources}</div></div></div>'
+                f'<div class="c360-note">{icon("info", "c360-icon c360-icon-sm")}<span>{t("why_note")}</span></div>'
+            )
 
 
 # ------------------------------------------------------------
@@ -229,14 +189,138 @@ def render_conversation_guide(customer: Customer) -> None:
 
 
 # ------------------------------------------------------------
+# Twin-Ansichten Person und Haus
+# ------------------------------------------------------------
+
+# Person: alles, was an der Lebenslage hängt.
+def render_person_twin(customer: Customer) -> None:
+    """Steckbrief, Absicherung der Person, Lebensereignisse, eigene Schäden, Life-Event-Prognosen und ähnliche Kunden."""
+    render_person(customer)
+    render_coverage_cards(customer, "person")
+    claims = [e for e in customer.events if e.area == "person" and e.kind == "claim"]
+    if claims:
+        render_timeline(t("claims_title"), claims)
+    with st.container(key="twin_sections"):
+        # on_change="rerun": nur der offene Reiter wird berechnet.
+        prognosis, similar = st.tabs([
+            f":material/monitoring: {t('person_prognosis_tab')}",
+            f":material/groups: {t('twin_similar_tab')}",
+        ], key="person_section", on_change="rerun")
+        if prognosis.open:
+            with prognosis:
+                render_prognosis(customer.id, GROUP_EVENT)
+        if similar.open:
+            with similar:
+                render_similar(customer.id)
+
+
+# Haus: alles, was auf den Ort wirkt – Wohnung, Hausrat, Gebäude und Umgebung.
+def render_house_twin(customer: Customer) -> None:
+    """Gebäude, Absicherung von Wohnung und Hausrat, Schäden und Meldungen, Gefahren, Region und 3D-Karte."""
+    render_building(customer)
+    render_coverage_cards(customer, "house")
+    render_timeline(t("house_events_title"), [e for e in customer.events if e.area == "house"], t("no_claims"))
+    with st.container(key="twin_sections"):
+        if st.session_state.pop("scroll_to_twin_sections", False):
+            st.html(SCROLL_SCRIPT, unsafe_allow_javascript=True)
+        # on_change="rerun": nur der offene Reiter wird berechnet (3D-Karte und Heatmap sind teuer).
+        prognosis, regional, houses = st.tabs([
+            f":material/monitoring: {t('house_prognosis_tab')}",
+            f":material/map: {t('twin_region_tab')}",
+            houses_tab_label(),
+        ], key="house_section", on_change="rerun")
+        if prognosis.open:
+            with prognosis:
+                render_prognosis(customer.id, GROUP_RISK)
+        if regional.open:
+            with regional:
+                render_region_view(customer.id)
+        if houses.open:
+            with houses:
+                render_house_twins(customer.id)
+
+
+# Nach dem Klick auf „Zur 3D-Twin-Ansicht“ zu den Reitern scrollen (sie liegen unterhalb der Absicherung).
+SCROLL_SCRIPT = """<script>
+setTimeout(() => document.querySelector('.st-key-twin_sections')?.scrollIntoView({behavior: 'smooth', block: 'start'}), 300);
+</script>"""
+
+
+def houses_tab_label() -> str:
+    return f":material/location_city: {t('twin_houses_tab')}"
+
+
+def open_house_twins() -> None:
+    """Öffnet den Reiter Haus-Twins 3D und scrollt dorthin."""
+    st.session_state.house_section = houses_tab_label()
+    st.session_state.scroll_to_twin_sections = True
+
+
+# Steckbrief der Person, gleich aufgebaut wie der des Gebäudes: Fakten links, Lebensereignisse rechts.
+def render_person(customer: Customer) -> None:
+    """Zeigt Name, Kunden-ID, Alter, Wohnort, Wohnsituation und letzten Kontakt neben den Lebensereignissen."""
+    facts = [
+        ("person_name", esc(customer.name)),
+        ("person_id", esc(customer.id)),
+        ("person_age", t("years", n=customer.age)),
+        ("person_city", esc(customer.city)),
+        ("person_housing", esc(customer.housing)),
+        ("person_last_contact", esc(customer.last_contact)),
+    ]
+    items = "".join(f"<div><dt>{t(key)}</dt><dd>{value}</dd></div>" for key, value in facts)
+    render_html(f'<div class="c360-section-title" role="heading" aria-level="3">{t("person_title")}</div>')
+    facts_column, events_column = st.columns(2, gap="medium")
+    # Beide Karten gleich hoch, damit sie unten bündig enden (wie Gebäudefakten und 3D-Vorschau).
+    with facts_column, st.container(key="person_facts", height="stretch"):
+        render_html(f'<dl class="c360-facts">{items}</dl>')
+    with events_column, st.container(key="person_events", height="stretch"):
+        render_timeline(
+            t("life_events_title"), [e for e in customer.events if e.area == "person" and e.kind == "life"],
+            t("no_events"),
+        )
+
+
+# Steckbrief des Gebäudes: Fakten links, 3D-Nahansicht des Haus-Twins rechts.
+def render_building(customer: Customer) -> None:
+    """Zeigt Gebäudetyp, Baujahr, Risikozone, Keller, Etagen und Rauchmelder neben einer 3D-Vorschau des Hauses."""
+    building = customer.building
+    if not building:
+        return
+
+    def yes_no(value) -> str:
+        return t("not_specified") if value is None else t("yes") if value else t("no")
+
+    facts = [
+        ("building_type", esc(building["type"])),
+        ("building_year", str(building["year"])),
+        ("building_zone", str(building["riskzone"])),
+        ("building_basement", yes_no(building["basement"])),
+        ("building_floors", str(building["floors"])),
+        ("building_smoke", yes_no(building["smoke_detector"])),
+    ]
+    items = "".join(f"<div><dt>{t(key)}</dt><dd>{value}</dd></div>" for key, value in facts)
+    render_html(f'<div class="c360-section-title" role="heading" aria-level="3">{t("building_title")}</div>')
+    facts_column, preview_column = st.columns([2, 3], gap="medium")
+    # Die Faktenkarte wird auf die Höhe von Vorschau + Knopf gestreckt, damit beide Seiten unten bündig enden.
+    with facts_column, st.container(key="building_facts", height="stretch"):
+        render_html(f'<dl class="c360-facts">{items}</dl>')
+    with preview_column, st.container(key="house_preview"):
+        if not render_house_preview(customer.id, height=260):
+            render_html(f'<div class="c360-preview-empty">{icon("building")}<span>{t("house_preview_missing")}</span></div>')
+        st.button(t("house_preview_open"), icon=":material/view_in_ar:", key="house_preview_open",
+                  on_click=open_house_twins, width="stretch")
+
+
+# ------------------------------------------------------------
 # Aktuelle Absicherung
 # ------------------------------------------------------------
 
 # Zeile mit klickbaren Versicherungskarten; ein Klick öffnet die Versicherungsdetailseite.
-def render_coverage_cards(customer: Customer) -> None:
-    """Zeigt alle Versicherungssparten des Kunden als klickbare Statuskarten."""
+def render_coverage_cards(customer: Customer, area: str) -> None:
+    """Zeigt die Sparten eines Twins ("person" oder "house") als klickbare Statuskarten."""
     render_html(f'<div class="c360-section-title" role="heading" aria-level="3">{t("current_coverage")}</div>')
-    for index, coverage in enumerate(customer.coverages):
+    coverages = [coverage for coverage in customer.coverages if coverage.area == area]
+    for index, coverage in enumerate(coverages):
         if index % 2 == 0:
             columns = st.columns(2, gap="small")
         with columns[index % 2]:
@@ -262,14 +346,19 @@ def render_coverage_cards(customer: Customer) -> None:
 
 
 # ------------------------------------------------------------
-# Neue Ereignisse
+# Ereignisse und Schäden
 # ------------------------------------------------------------
 
-# Schlichte vertikale Timeline ohne Diagrammbibliothek; neue Ereignisse erhalten einen roten Punkt.
-def render_timeline(customer: Customer) -> None:
-    """Zeigt die Ereignisse des Kunden als vertikale Zeitleiste."""
+# Schlichte vertikale Timeline ohne Diagrammbibliothek; neue Einträge erhalten einen roten Punkt.
+def render_timeline(title: str, events: list[Event], empty_text: str | None = None) -> None:
+    """Zeigt Ereignisse oder Schäden als vertikale Zeitleiste; ohne Einträge den Hinweistext."""
+    heading = f'<div class="c360-section-title" role="heading" aria-level="3">{title}</div>'
+    if not events:
+        if empty_text:
+            render_html(f'{heading}<div class="c360-muted">{empty_text}</div>')
+        return
     items = ""
-    for event in customer.events:
+    for event in events:
         new_class = " is-new" if event.is_new else ""
         new_label = f'<span class="c360-new-label">{t("new")}</span>' if event.is_new else ""
         items += (
@@ -279,7 +368,4 @@ def render_timeline(customer: Customer) -> None:
             f'<span><strong>{esc(event.when)}</strong><span class="c360-sep">·</span>{esc(event.title)}</span>'
             f"{new_label}</li>"
         )
-    render_html(
-        f'<div class="c360-section-title" role="heading" aria-level="3">{t("new_events")}</div>'
-        f'<ol class="c360-timeline">{items}</ol>'
-    )
+    render_html(f'{heading}<ol class="c360-timeline">{items}</ol>')

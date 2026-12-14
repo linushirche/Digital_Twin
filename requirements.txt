@@ -1,2 +1,5 @@
 anthropic
 numpy
+streamlit>=1.66,<2
+plotly>=5
+pandas

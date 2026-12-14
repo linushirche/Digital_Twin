@@ -1,10 +1,11 @@
 """
 Haus-Twins mit digitalem Blitzableiter, Demo-Umgebung Erlangen.  Nur numpy.
 
-    from house_twins import load_houses, simulate_storm, live_state
+    from house_twins import load_houses, live_state
+    from sensor_feed import ensure, load_reports
     houses = load_houses(participation=0.45)
-    storm = simulate_storm(houses)
-    state = live_state(houses, storm, minute=18)
+    reports = load_reports(houses, ensure())     # Eingang der Blitzableiter (generated_demodata/lightning_reports.csv)
+    state = live_state(houses, reports, minute=18)
     state.p_now[i]          -> Wahrscheinlichkeit, dass Haus i in den nächsten 10 Minuten getroffen wird
 
 Idee
@@ -14,8 +15,11 @@ Idee
      In der Realität liefert der Kunde die Maße; die Rechnung bleibt gleich.
   2. Fangfläche nach IEC 62305-2 (Blitzschutz-Norm): Ae = L·B + 6·H·(L+B) + 9·π·H².
      Hohe und große Häuser ziehen Blitze an; so gehen die Hausmaße direkt ins Risiko ein.
-  3. Teilnehmende Häuser haben einen digitalen Blitzableiter. Er meldet Einschläge in sein Haus (Zeit, Stromstärke).
-     Andere Einschläge sieht niemand: das Lagebild entsteht nur aus den Meldungen der Teilnehmer.
+  3. Nur Allianz-Kunden haben einen digitalen Blitzableiter. Er meldet Einschläge in sein Haus (Zeit, Stromstärke).
+     Allianz-Häuser: die Demo-Kunden aus customers.csv plus ein fester Anteil der übrigen Wohngebäude (Kunden ohne
+     Detailprofil im Prototyp). Gewerbe, öffentliche Gebäude und Nicht-Kunden melden nichts, bekommen aber ein Risiko.
+     Andere Einschläge sieht niemand: das Lagebild entsteht nur aus den Meldungen der Teilnehmer. Die Meldungen
+     kommen aus einer Datei (sensor_feed.py schreibt sie aus der Simulation, in echt wäre das der IoT-Eingang).
   4. Live-Dichte an jedem Haus: Gamma-Poisson-Schätzer über die Sensoren im Umkreis
         rho(x) = (A + Σ w_j · Treffer_j) / (B + Σ w_j · Ae_j · Fenster),   w_j = exp(-d_j² / 2σ²)
      Treffer geteilt durch beobachtete Fangfläche mal Zeit. Mehr Teilnehmer = mehr Beobachtung = sichereres Bild.
@@ -62,13 +66,17 @@ DEFAULT_FLOORS = {"apartment": 4, "detached_house": 2, "semi_detached": 2, "terr
 TYPE_LABELS = {"apartment": "Mehrfamilienhaus", "detached_house": "Einfamilienhaus", "semi_detached": "Doppelhaushälfte",
                "terraced_house": "Reihenhaus", "commercial": "Gewerbe", "public": "Öffentliches Gebäude"}
 
-# Demo-Annahme: welche Erlanger Kunden schon einen digitalen Blitzableiter haben (keine IoT-CSV vorhanden).
-# Anna (C0021) hat keinen; C0002 hat einen und liegt auf der Zugbahn vor ihr: seine Meldung warnt Anna.
-CUSTOMER_SENSORS = {"C0002": True, "C0021": False}
+# Demo-Annahme: Alle Demo-Kunden haben einen digitalen Blitzableiter, außer Anna (C0021): Sie ist Allianz-Kundin
+# ohne Sensor und wird allein durch die Meldungen der anderen Kunden gewarnt.
+CUSTOMER_SENSORS = {"C0021": False}
+RESIDENTIAL = {"apartment", "detached_house", "semi_detached", "terraced_house"}
 # Ankerpunkte (Meter vom Mittelpunkt), an denen die Kundenhäuser in der Demo-Umgebung liegen; beide auf der Zugbahn.
 CUSTOMER_ANCHORS = {"C0021": (520.0, 330.0), "C0002": (-150.0, -120.0)}
 UNKNOWN_ADDRESS = "Adresse unbekannt"
+SPREAD_M = (700.0, 520.0)               # übrige Kundenhäuser: Ankerpunkte in diesem Bereich um den Mittelpunkt
 ANCHOR_RADIUS_M = 200.0                 # passender Gebäudetyp in diesem Umkreis, sonst nächstes Wohngebäude
+
+DEFAULT_PARTICIPATION = 0.45            # Anteil der übrigen Wohngebäude, die Allianz-Kunden sind (mit Blitzableiter)
 
 # ---------- Gewitter (Simulation) ----------
 SEED = 7
@@ -76,7 +84,8 @@ DURATION_MIN = 36
 STORM_START_M = (-2600.0, -1750.0)      # Startpunkt der Zellmitte, Meter vom Mittelpunkt (Südwesten)
 STORM_VELOCITY = (150.0, 100.0)         # m/min nach Osten/Norden, rund 11 km/h (Demo: langsamer als typisch)
 STORM_SIGMA_M = 420.0                   # Ausdehnung des Kerns
-STORM_PEAK_DENSITY = 12.0               # Erdblitze pro km² und Minute im Kern zur Spitze (Demo: sehr starkes Gewitter)
+STORM_PEAK_DENSITY = 24.0               # Erdblitze pro km² und Minute im Kern zur Spitze (Demo: sehr starkes Gewitter,
+                                        # so dicht, dass das Kundennetz die Zugbahn ruhig und früh erkennt)
 STORM_PEAK_MIN, STORM_LIFE_MIN = 18.0, 9.0
 CLOCK_START = (17, 30)                  # Uhrzeit von Minute 0
 
@@ -111,7 +120,8 @@ class Houses:
     width_m: np.ndarray
     footprint_m2: np.ndarray
     collection_area_m2: np.ndarray
-    has_sensor: np.ndarray               # bool
+    allianz: np.ndarray                  # bool: Allianz-Kunde (Demo-Kunde oder Kunde ohne Detailprofil)
+    has_sensor: np.ndarray               # bool: nur Allianz-Häuser haben einen Blitzableiter
     customer_id: list[str]               # "" wenn kein Kunde
     year: list[int | None]
     address: list[str]
@@ -149,9 +159,9 @@ class LiveState:
     eta_min: np.ndarray                  # Minuten bis das Gewitter das Haus erreicht, nan = nicht absehbar
     nearby_sensors: np.ndarray           # Sensoren im Umkreis von KERNEL_SIGMA_M
     nearby_reports: np.ndarray           # gemeldete Einschläge im Fenster, im Umkreis
-    reported: np.ndarray                 # Indizes der gemeldeten Blitze im Fenster (in Storm)
-    unseen: np.ndarray                   # Indizes der nicht gemeldeten Blitze im Fenster (nur Simulation)
-    flashes: np.ndarray                  # Blitze der letzten Minute (alle, für die Animation)
+    reported: np.ndarray                 # Indizes der Meldungen im Fenster (in den Meldungen aus sensor_feed)
+    unseen: np.ndarray                   # Indizes der nicht gemeldeten Blitze im Fenster (im simulierten Gewitter)
+    flashes: np.ndarray                  # Meldungen der letzten Minute (für die Animation)
     velocity: tuple[float, float] | None # m/min
     center_now: tuple[float, float] | None
     center_forecast: tuple[float, float] | None
@@ -227,8 +237,8 @@ def _area_customers() -> list[dict]:
             for row in rows("customers.csv") if row["residence_city"] == CITY and row["customer_id"] in houses]
 
 
-def load_houses(participation: float = 0.45) -> Houses:
-    """Haus-Twins aus OSM plus Kundendaten. participation = Anteil der Häuser mit digitalem Blitzableiter."""
+def load_houses(participation: float = DEFAULT_PARTICIPATION) -> Houses:
+    """Haus-Twins aus OSM plus Kundendaten. participation = Anteil der übrigen Wohngebäude, die Allianz-Kunden sind."""
     raw = json.loads(BUILDINGS_FILE.read_text(encoding="utf-8"))
     all_lon = np.concatenate([np.array(b["polygon"])[:, 0] for b in raw["buildings"]])
     all_lat = np.concatenate([np.array(b["polygon"])[:, 1] for b in raw["buildings"]])
@@ -259,9 +269,12 @@ def load_houses(participation: float = 0.45) -> Houses:
 
     # Kundenhäuser: Gebäude passenden Typs nahe einem festen Ankerpunkt; Geschosse und Baujahr aus houses.csv.
     taken: set[int] = set()
-    residential = {"apartment", "detached_house", "semi_detached", "terraced_house"}
-    for n, customer in enumerate(_area_customers()):
-        anchor = CUSTOMER_ANCHORS.get(customer["customer_id"], (60.0 * n, -60.0 * n))
+    residential = RESIDENTIAL
+    for customer in _area_customers():
+        # Ohne festen Anker: fester Zufallspunkt je Kunde im Gebiet, damit sich die Kundenhäuser über die Karte verteilen
+        cid = customer["customer_id"]
+        anchor = CUSTOMER_ANCHORS.get(cid, ((_unit(f"ax{cid}") - 0.5) * 2 * SPREAD_M[0],
+                                            (_unit(f"ay{cid}") - 0.5) * 2 * SPREAD_M[1]))
         wanted = customer["building_type"]
 
         def distance(i):
@@ -281,11 +294,11 @@ def load_houses(participation: float = 0.45) -> Houses:
     x = np.array([r["cx"] for r in records])
     y = np.array([r["cy"] for r in records])
     lon, lat = _to_lonlat(x, y, origin)
-    sensors = np.array([
-        CUSTOMER_SENSORS.get(r["customer"], _unit(f"sensor{r['osm_id']}") < participation) if r["customer"]
-        else _unit(f"sensor{r['osm_id']}") < participation
-        for r in records
-    ])
+    # Allianz-Häuser: alle Demo-Kunden plus ein fester Anteil der übrigen Wohngebäude. Nur sie haben Blitzableiter.
+    allianz = np.array([bool(r["customer"]) or (r["kind"] in RESIDENTIAL and _unit(f"sensor{r['osm_id']}") < participation)
+                        for r in records])
+    sensors = np.array([CUSTOMER_SENSORS.get(r["customer"], True) if r["customer"] else bool(a)
+                        for r, a in zip(records, allianz)])
     return Houses(
         ids=[f"B{i + 1:04d}" for i in range(len(records))],
         osm_ids=[r["osm_id"] for r in records],
@@ -295,6 +308,7 @@ def load_houses(participation: float = 0.45) -> Houses:
         floors=floors.astype(int), height_m=height, length_m=length, width_m=width,
         footprint_m2=np.array([r["area"] for r in records]),
         collection_area_m2=collection_area(length, width, height),
+        allianz=allianz,
         has_sensor=sensors,
         customer_id=[r["customer"] for r in records],
         year=[r["year"] for r in records],
@@ -374,14 +388,17 @@ def _probability(houses: Houses, hits: np.ndarray, velocity, start: float, lengt
     return 1 - np.exp(-rate * houses.collection_area_m2 * length)
 
 
-def live_state(houses: Houses, storm: Storm, minute: int) -> LiveState:
-    """Lagebild zur Minute: was die Blitzableiter gemeldet haben und was daraus für jedes Haus folgt."""
-    known = np.flatnonzero((storm.t <= minute) & (storm.hit >= 0))
-    known = known[houses.has_sensor[storm.hit[known]]]                 # nur Treffer in Sensorhäusern werden gemeldet
-    in_window = known[storm.t[known] > minute - WINDOW_MIN]
-    hits = np.bincount(storm.hit[in_window], minlength=len(houses)).astype(float)
+def live_state(houses: Houses, reports: Storm, minute: int, truth: Storm | None = None) -> LiveState:
+    """Lagebild zur Minute, nur aus den eingegangenen Meldungen (sensor_feed.load_reports) berechnet.
 
-    velocity, center = _track(storm, known, minute)
+    truth ist das simulierte Gewitter und dient nur der Kennzahl „weitere ohne Sensor unerkannt“; die Rechnung nutzt es nicht.
+    """
+    known = np.flatnonzero((reports.t <= minute) & (reports.hit >= 0))
+    known = known[houses.has_sensor[reports.hit[known]]]               # nur Meldungen aus Sensorhäusern zählen
+    in_window = known[reports.t[known] > minute - WINDOW_MIN]
+    hits = np.bincount(reports.hit[in_window], minlength=len(houses)).astype(float)
+
+    velocity, center = _track(reports, known, minute)
     density = _density(houses.x, houses.y, houses, hits)
     p_now = _probability(houses, hits, velocity, 0.0, HORIZON_MIN)
     p_forecast = _probability(houses, hits, velocity, FORECAST_LEAD_MIN, HORIZON_MIN) if velocity else p_now.copy()
@@ -398,7 +415,11 @@ def live_state(houses: Houses, storm: Storm, minute: int) -> LiveState:
 
     d2 = (houses.x[:, None] - houses.x[None, :]) ** 2 + (houses.y[:, None] - houses.y[None, :]) ** 2
     near = d2 <= KERNEL_SIGMA_M ** 2
-    window_all = np.flatnonzero((storm.t <= minute) & (storm.t > minute - WINDOW_MIN))
+    unseen = np.array([], dtype=int)
+    if truth is not None:
+        window_all = np.flatnonzero((truth.t <= minute) & (truth.t > minute - WINDOW_MIN))
+        sensed = (truth.hit[window_all] >= 0) & houses.has_sensor[np.maximum(truth.hit[window_all], 0)]
+        unseen = window_all[~sensed]
     return LiveState(
         minute=minute,
         density_now=density * 1e6,
@@ -408,8 +429,8 @@ def live_state(houses: Houses, storm: Storm, minute: int) -> LiveState:
         nearby_sensors=near[:, houses.has_sensor].sum(axis=1),
         nearby_reports=(near * hits[None, :]).sum(axis=1).astype(int),
         reported=in_window,
-        unseen=np.setdiff1d(window_all, in_window),
-        flashes=np.flatnonzero((storm.t <= minute) & (storm.t > minute - 1)),
+        unseen=unseen,
+        flashes=known[reports.t[known] > minute - 1],
         velocity=velocity, center_now=center, center_forecast=center_forecast,
     )
 
@@ -435,14 +456,21 @@ def heading(velocity: tuple[float, float]) -> str:
     return names[int((angle + 22.5) // 45) % 8]
 
 
+def to_local(houses: Houses, lon: np.ndarray, lat: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Länge/Breite in Meter vom Mittelpunkt der Demo-Umgebung."""
+    return _local(lon, lat, houses.origin)
+
+
 def to_lonlat(houses: Houses, xy: tuple[float, float]) -> tuple[float, float]:
     lon, lat = _to_lonlat(xy[0], xy[1], houses.origin)
     return float(lon), float(lat)
 
 
 if __name__ == "__main__":
+    from sensor_feed import ensure, load_reports
     houses = load_houses()
     storm = simulate_storm(houses)
+    reports = load_reports(houses, ensure())
     print(f"{len(houses)} Haus-Twins, {houses.has_sensor.sum()} mit Blitzableiter, {len(storm.t)} Blitze simuliert, "
           f"{(storm.hit >= 0).sum()} in Häuser")
     for cid in filter(None, houses.customer_id):
@@ -451,7 +479,7 @@ if __name__ == "__main__":
               f"{houses.length_m[i]:.0f}×{houses.width_m[i]:.0f}×{houses.height_m[i]:.0f} m, "
               f"Fangfläche {houses.collection_area_m2[i]:,.0f} m², Sensor {houses.has_sensor[i]}")
     for minute in (6, 10, 14, 18, 22, 26):
-        s = live_state(houses, storm, minute)
+        s = live_state(houses, reports, minute, truth=storm)
         v = f"{heading(s.velocity)} {np.hypot(*s.velocity) * 0.06:.0f} km/h" if s.velocity else "unbekannt"
         print(f"{clock(minute)}  Meldungen {len(s.reported):3d}  ungesehen {len(s.unseen):3d}  "
               f"Häuser ≥5 %: jetzt {(s.p_now >= 0.05).sum():4d}  in 15 min {(s.p_forecast >= 0.05).sum():4d}  "

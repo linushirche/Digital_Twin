@@ -5,7 +5,8 @@ primaryColor = "#003781"
 backgroundColor = "#F5F7FB"
 secondaryBackgroundColor = "#EEF3F9"
 textColor = "#1E293B"
-font = "sans serif"
+# Inter für alle Streamlit-Elemente (Captions, Chat, Expander), passend zu den eigenen HTML-Bausteinen.
+font = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap, sans-serif"
 
 # Blendet das Streamlit-Menü für Endnutzer aus.
 [client]

@@ -1,5 +1,5 @@
 """
-Priorisierte Kundenliste (linke Spalte des Inhaltsbereichs).
+Priorisierte Kundenliste: ohne Auswahl als Karten in voller Breite, mit Auswahl als Baum unter „Übersicht“ in der Sidebar.
 
 Jede Karte besteht aus HTML für die Optik und einem unsichtbaren Streamlit-Button,
 der per CSS über die gesamte Karte gelegt wird. So ist die ganze Karte klickbar
@@ -15,20 +15,59 @@ from i18n import t
 from state import select_customer
 
 
-# Rendert den Kartencontainer „Priorisierte Kunden“ mit allen Kundenkarten.
-def render_customer_list(customers: list[Customer], selected_id: str) -> None:
-    """Zeigt die bereits sortierte Kundenliste und markiert den ausgewählten Kunden."""
-    with st.container(key="panel_list"):
+# Übersicht ohne Auswahl: alle priorisierten Kunden als Karten in voller Breite.
+def render_customer_list(customers: list[Customer]) -> None:
+    """Zeigt die bereits sortierte Kundenliste mit Begründung; ein Klick öffnet den Kunden."""
+    with st.container(key="panel_list_full"):
         render_html(
             f'<div class="c360-panel-title c360-list-heading" role="heading" aria-level="2">'
             f'{t("prioritized_customers")}<span class="c360-count">{len(customers)}</span></div>'
         )
-        with st.container(key="customer_queue"):
+        st.caption(t("pick_customer_hint"))
+        with st.container(key="customer_queue_full"):
             for rank, customer in enumerate(customers, start=1):
-                render_customer_card(customer, rank, customer.id == selected_id)
+                render_customer_card(customer, rank, False)
 
 
-# Eine einzelne, anklickbare Kundenkarte mit Rang, Kategorie, Frist und Begründung.
+# Kunde gewählt: dieselbe Reihenfolge als eingerückter Baum unter „Übersicht“ in der Sidebar.
+def render_sidebar_queue(customers: list[Customer], selected_id: str) -> None:
+    """Kundenbaum für die Sidebar (├ / └); der Inhaltsbereich bleibt dadurch voll breit."""
+    with st.container(key="sidebar_list"):
+        # Wird zum Kunden gechattet, schrumpft der Baum auf den aktiven Kunden: der Chat bekommt den Platz.
+        chatting = bool(st.session_state.get("chat", {}).get(selected_id))
+        compact = chatting and not st.session_state.get("queue_expanded", False)
+        shown = [c for c in customers if not compact or c.id == selected_id]
+        with st.container(key="sidebar_queue"):
+            for position, customer in enumerate(shown):
+                render_tree_item(customer, customer.id == selected_id, last=position == len(shown) - 1)
+        if chatting:
+            st.button(t("queue_more", n=len(customers) - 1) if compact else t("queue_less"),
+                      icon=":material/expand_more:" if compact else ":material/expand_less:",
+                      key="queue_toggle", type="tertiary", on_click=_toggle_queue)
+
+
+# Ein Eintrag im Kundenbaum: Verbindungslinie, Kategorie-Punkt, Name; ein Klick wählt den Kunden.
+def render_tree_item(customer: Customer, is_selected: bool, last: bool) -> None:
+    """Rendert eine Baumzeile; der unsichtbare Button darüber wählt den Kunden über select_customer aus."""
+    category = CATEGORIES[customer.category]
+    classes = category_class(customer.category) + (" is-selected" if is_selected else "") + (" is-last" if last else "")
+    current = ' aria-current="page"' if is_selected else ""
+    with st.container(key=f"custcard_{customer.id}"):
+        render_html(
+            f'<div class="c360-tree-item {classes}" title="{esc(category.label)}"{current}>'
+            f'<span class="c360-tree-label"><span class="c360-cat-dot" aria-hidden="true"></span>'
+            f'<span class="c360-tree-name">{esc(customer.name)}</span></span></div>'
+        )
+        st.button(t("open_customer", name=customer.name), key=f"custpick_{customer.id}",
+                  on_click=select_customer, args=(customer.id,))
+
+
+def _toggle_queue() -> None:
+    """Klappt die kompakte Kundenliste in der Sidebar auf oder zu."""
+    st.session_state.queue_expanded = not st.session_state.get("queue_expanded", False)
+
+
+# Eine einzelne, anklickbare Kundenkarte mit Rang, Kategorie, Frist und (nicht kompakt) Begründung.
 def render_customer_card(customer: Customer, rank: int, is_selected: bool) -> None:
     """Rendert eine Kundenkarte; ein Klick wählt den Kunden über select_customer aus."""
     category = CATEGORIES[customer.category]

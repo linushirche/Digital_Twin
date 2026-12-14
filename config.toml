@@ -1,6 +1,11 @@
 # ============================================================
 # Digital Twin Konfiguration
-# Alle Raten, Faktoren, Regeln und Texte. Kein Python nötig.
+# Alle Raten, Faktoren und Regeln. Kein Python nötig.
+# Die Texte (Bezeichnungen, Treiber, Produktnamen, Begründungen) stehen in texts.toml, Deutsch und Englisch:
+#   Gefahr [hazards.feuer]          -> [engine.hazard] feuer
+#   Life Event [life_events.kind]   -> [engine.forecast_event] kind
+#   Treiber { key = "…" }           -> [engine.driver] …
+#   Empfehlung key = "…"            -> [engine.product] … (Name) und [engine.rec] … (Begründung)
 #
 # In "when"-Ausdrücken verfügbar:
 #   person.age, person.age_group, person.occupation, person.financial_situation, person.contracts
@@ -10,285 +15,254 @@
 #   has("produkt")            -> True/False
 #   days_since("event")       -> Tage oder None
 #   recent("event", tage)     -> True, wenn das Event in den letzten `tage` Tagen gemeldet wurde
-#   event_label("event")      -> deutscher Name des Events (z. B. "Umzug")
+#   event_label("event")      -> Name des Events in der Sprache (z. B. "Umzug")
 #   risk("feuer")             -> p_12m der Gefahr
 #   event_p("moving_home")    -> p_12m des Life Events
-#   drivers("feuer")          -> Liste der Treiber-Namen
+#   drivers("feuer")          -> Liste der Treiber-Namen in der Sprache
 #   last_claim("rejected")    -> jüngster Schadenfall mit Status (rejected/in_review/settled) oder None
 #   claim_days("rejected")    -> Tage seit diesem Schadenfall oder None
-#   claim_label(claim)        -> deutscher Name des Schadentyps
+#   claim_label(claim)        -> Name des Schadentyps in der Sprache
 #   similar_p("kind")         -> p_12m aus ähnlichen Kunden (similarity.py)
 #   similar_ids("kind")       -> IDs der ähnlichen Kunden, die das Event hatten
 #   trend("einbrueche")       -> regionaler Trend in %/Jahr (forecast.py), Region = Bundesland
 #   trend_label("einbrueche") -> "steigend (+11 %/Jahr)"
-# In "text" gilt dasselbe, in geschweiften Klammern.
+#   region("Bayern")          -> Bundesland in der Sprache
+# In den Begründungen ([engine.rec] in texts.toml) gilt dasselbe, in geschweiften Klammern.
 #
-# Life-Event-Typen (Schlüssel wie in life_events.csv, Namen in models.py EVENT_LABELS):
+# Life-Event-Typen (Schlüssel wie in life_events.csv, Namen in texts.toml [engine.event]):
 #   kind, auto, moving_home, household_change, new_pet, mobility_change, home_renovation, marriage, retirement
 #   gemeldete Risikosignale: weather_risk, burglary_risk, behavior_change
 # ============================================================
 
 # ---------- GEFAHREN: Basisrate pro Monat x Faktoren ----------
 [hazards.feuer]
-label = "Feuer"
 base_per_month = 0.001
 avg_damage_eur = 15000
 factors = [
-  { name = "kein Rauchmelder",            when = "not iot.smoke_detector",                 factor = 3.0 },
-  { name = "2+ Alarme in 90 Tagen",       when = "iot.alarms_last(90) >= 2",               factor = 2.5 },
-  { name = "Batteriewarnung unbeachtet",  when = "iot.battery_warning is not None and days_ago(iot.battery_warning) > 14", factor = 1.5 },
-  { name = "Baujahr < 1970",              when = "house.year < 1970",                      factor = 1.5 },
+  { key = "no_smoke_detector", when = "not iot.smoke_detector",                 factor = 3.0 },
+  { key = "alarms_90d", when = "iot.alarms_last(90) >= 2",               factor = 2.5 },
+  { key = "battery_warning", when = "iot.battery_warning is not None and days_ago(iot.battery_warning) > 14", factor = 1.5 },
+  { key = "built_before_1970", when = "house.year < 1970",                      factor = 1.5 },
 ]
 
 [hazards.hochwasser]
-label = "Hochwasser / Starkregen"
 base_per_month = 0.0005
 avg_damage_eur = 8000
 factors = [
-  { name = "ZÜRS-Zone 3", when = "house.riskzone == 3", factor = 4.0 },
-  { name = "ZÜRS-Zone 4", when = "house.riskzone == 4", factor = 10.0 },
-  { name = "Keller",      when = "house.basement",      factor = 1.5 },
-  { name = "Unwetterrisiko gemeldet < 1 Jahr", when = "recent('weather_risk', 365)", factor = 2.0 },
+  { key = "zuers_3", when = "house.riskzone == 3", factor = 4.0 },
+  { key = "zuers_4", when = "house.riskzone == 4", factor = 10.0 },
+  { key = "basement", when = "house.basement",      factor = 1.5 },
+  { key = "weather_risk_1y", when = "recent('weather_risk', 365)", factor = 2.0 },
 ]
 
 [hazards.einbruch]
-label = "Einbruch"
 base_per_month = 0.002
 avg_damage_eur = 3500
 factors = [
-  { name = "Erdgeschoss / wenige Stockwerke", when = "house.floors <= 2",   factor = 1.5 },
-  { name = "Regionaler Einbruchtrend steigend", when = "trend('einbrueche') > 10", factor = 1.4 },
-  { name = "Einbruchrisiko gemeldet < 1 Jahr",  when = "recent('burglary_risk', 365)", factor = 2.0 },
+  { key = "low_floors", when = "house.floors <= 2",   factor = 1.5 },
+  { key = "burglary_trend", when = "trend('einbrueche') > 10", factor = 1.4 },
+  { key = "burglary_risk_1y", when = "recent('burglary_risk', 365)", factor = 2.0 },
 ]
 
 [hazards.leitungswasser]
-label = "Leitungswasser"
 base_per_month = 0.003
 avg_damage_eur = 3000
 factors = [
-  { name = "Baujahr < 1980", when = "house.year < 1980", factor = 2.0 },
-  { name = "Keller",         when = "house.basement",    factor = 1.5 },
+  { key = "built_before_1980", when = "house.year < 1980", factor = 2.0 },
+  { key = "basement", when = "house.basement",    factor = 1.5 },
 ]
 
 # ---------- LIFE EVENTS: welche kommen wahrscheinlich? ----------
 [life_events.moving_home]
-label = "Umzug"
 base_per_month = 0.01
 factors = [
-  { name = "Alter 20-35",            when = "20 <= person.age <= 35",                                   factor = 2.0 },
-  { name = "Wohnung (Mieter-Proxy)", when = "house.building_type == 'apartment'",                      factor = 1.5 },
-  { name = "Kind < 1 Jahr",          when = "days_since('kind') is not None and days_since('kind') < 365", factor = 2.5 },
-  { name = "Haushalt verändert < 1 Jahr", when = "recent('household_change', 365)",                    factor = 2.0 },
-  { name = "Heirat < 1 Jahr",        when = "recent('marriage', 365)",                                  factor = 1.5 },
-  { name = "Umzug < 6 Monate",       when = "recent('moving_home', 180)",                               factor = 0.2 },
+  { key = "age_20_35", when = "20 <= person.age <= 35",                                   factor = 2.0 },
+  { key = "apartment", when = "house.building_type == 'apartment'",                      factor = 1.5 },
+  { key = "child_1y", when = "days_since('kind') is not None and days_since('kind') < 365", factor = 2.5 },
+  { key = "household_1y", when = "recent('household_change', 365)",                    factor = 2.0 },
+  { key = "marriage_1y", when = "recent('marriage', 365)",                                  factor = 1.5 },
+  { key = "moved_6m", when = "recent('moving_home', 180)",                               factor = 0.2 },
 ]
 
 [life_events.kind]
-label = "Kind"
 base_per_month = 0.01
 factors = [
-  { name = "Ähnliche Kunden hatten Kind", when = "similar_p('kind') >= 0.5",                             factor = 1.8 },
-  { name = "Alter 25-38",       when = "25 <= person.age <= 38",                                        factor = 2.0 },
-  { name = "Kind < 6 Monate",   when = "days_since('kind') is not None and days_since('kind') < 180",   factor = 0.1 },
+  { key = "similar_child", when = "similar_p('kind') >= 0.5",                             factor = 1.8 },
+  { key = "age_25_38", when = "25 <= person.age <= 38",                                        factor = 2.0 },
+  { key = "child_6m", when = "days_since('kind') is not None and days_since('kind') < 180",   factor = 0.1 },
 ]
 
 [life_events.auto]
-label = "Auto"
 base_per_month = 0.01
 factors = [
-  { name = "Kind < 1 Jahr",          when = "days_since('kind') is not None and days_since('kind') < 365", factor = 2.0 },
-  { name = "Auto < 3 Monate",        when = "days_since('auto') is not None and days_since('auto') < 90",  factor = 0.2 },
-  { name = "Finanzen high",          when = "person.financial_situation == 'high'",                      factor = 1.5 },
-  { name = "Mobilität verändert < 1 Jahr", when = "recent('mobility_change', 365)",                    factor = 1.5 },
+  { key = "child_1y", when = "days_since('kind') is not None and days_since('kind') < 365", factor = 2.0 },
+  { key = "car_3m", when = "days_since('auto') is not None and days_since('auto') < 90",  factor = 0.2 },
+  { key = "finances_high", when = "person.financial_situation == 'high'",                      factor = 1.5 },
+  { key = "mobility_1y", when = "recent('mobility_change', 365)",                    factor = 1.5 },
 ]
 
 [life_events.household_change]
-label = "Haushalt verändert"
 base_per_month = 0.005
 factors = [
-  { name = "In Partnerschaft (Zusammenziehen)", when = "person.relationship_status == 'partnership'", factor = 2.5 },
-  { name = "Alter 20-35",                       when = "20 <= person.age <= 35",                       factor = 1.5 },
-  { name = "Haushalt verändert < 1 Jahr",       when = "recent('household_change', 365)",              factor = 0.2 },
+  { key = "partnership_moving_in", when = "person.relationship_status == 'partnership'", factor = 2.5 },
+  { key = "age_20_35", when = "20 <= person.age <= 35",                       factor = 1.5 },
+  { key = "household_1y", when = "recent('household_change', 365)",              factor = 0.2 },
 ]
 
 [life_events.new_pet]
-label = "Haustier"
 base_per_month = 0.004
 factors = [
-  { name = "Haus statt Wohnung", when = "house.building_type != 'apartment'", factor = 1.5 },
-  { name = "Kind im Haushalt",   when = "days_since('kind') is not None",     factor = 1.5 },
-  { name = "Ruhestand < 1 Jahr", when = "recent('retirement', 365)",          factor = 1.5 },
-  { name = "Haustier < 1 Jahr",  when = "recent('new_pet', 365)",             factor = 0.2 },
+  { key = "house_not_apartment", when = "house.building_type != 'apartment'", factor = 1.5 },
+  { key = "child_in_household", when = "days_since('kind') is not None",     factor = 1.5 },
+  { key = "retired_1y", when = "recent('retirement', 365)",          factor = 1.5 },
+  { key = "pet_1y", when = "recent('new_pet', 365)",             factor = 0.2 },
 ]
 
 [life_events.mobility_change]
-label = "Mobilität verändert"
 base_per_month = 0.004
 factors = [
-  { name = "Umzug < 1 Jahr",     when = "recent('moving_home', 365)", factor = 2.0 },
-  { name = "Kind < 1 Jahr",      when = "recent('kind', 365)",        factor = 1.5 },
-  { name = "Ruhestand < 1 Jahr", when = "recent('retirement', 365)",  factor = 2.0 },
+  { key = "moved_1y", when = "recent('moving_home', 365)", factor = 2.0 },
+  { key = "child_1y", when = "recent('kind', 365)",        factor = 1.5 },
+  { key = "retired_1y", when = "recent('retirement', 365)",  factor = 2.0 },
 ]
 
 [life_events.home_renovation]
-label = "Renovierung"
 base_per_month = 0.003
 factors = [
-  { name = "Baujahr < 1980",           when = "house.year < 1980",                  factor = 2.0 },
-  { name = "Haus statt Wohnung",       when = "house.building_type != 'apartment'", factor = 1.5 },
-  { name = "Umzug < 1 Jahr",           when = "recent('moving_home', 365)",         factor = 2.0 },
-  { name = "Renovierung < 1 Jahr",     when = "recent('home_renovation', 365)",     factor = 0.2 },
+  { key = "built_before_1980", when = "house.year < 1980",                  factor = 2.0 },
+  { key = "house_not_apartment", when = "house.building_type != 'apartment'", factor = 1.5 },
+  { key = "moved_1y", when = "recent('moving_home', 365)",         factor = 2.0 },
+  { key = "renovated_1y", when = "recent('home_renovation', 365)",     factor = 0.2 },
 ]
 
 [life_events.marriage]
-label = "Heirat"
 base_per_month = 0.004
 factors = [
-  { name = "In Partnerschaft",    when = "person.relationship_status == 'partnership'", factor = 4.0 },
-  { name = "Alter 25-40",         when = "25 <= person.age <= 40",                      factor = 1.5 },
-  { name = "Bereits verheiratet", when = "person.relationship_status == 'married'",     factor = 0.05 },
+  { key = "partnership", when = "person.relationship_status == 'partnership'", factor = 4.0 },
+  { key = "age_25_40", when = "25 <= person.age <= 40",                      factor = 1.5 },
+  { key = "already_married", when = "person.relationship_status == 'married'",     factor = 0.05 },
 ]
 
 [life_events.retirement]
-label = "Ruhestand"
 base_per_month = 0.001
 factors = [
-  { name = "Alter ab 60",          when = "person.age >= 60",               factor = 25.0 },
-  { name = "Bereits im Ruhestand", when = "person.occupation == 'retired'", factor = 0.02 },
+  { key = "age_60_plus", when = "person.age >= 60",               factor = 25.0 },
+  { key = "already_retired", when = "person.occupation == 'retired'", factor = 0.02 },
 ]
 
-# ---------- EMPFEHLUNGEN: Regel -> Produkt + Text ----------
+# ---------- EMPFEHLUNGEN: Regel -> Schlüssel (Produktname und Text in texts.toml) ----------
 # category: retention (Kundenbindung) > prevention (Schaden verhindern) > gap (Deckungslücke) > cross_sell
 [[recommendations]]
-product  = "Abgelehnten Schadenfall nachfassen"
+key      = "claim_followup"
 category = "retention"
 priority = 1
 when = "claim_days('rejected') is not None and claim_days('rejected') < 180"
-text = "{claim_label(last_claim('rejected'))} am {last_claim('rejected').date:%d.%m.%Y} über {last_claim('rejected').damage_eur:.0f} € abgelehnt: Entscheidung erklären, Alternative anbieten, Kündigungsrisiko senken"
 
 [[recommendations]]
-product  = "Fahrradbaustein"
+key      = "bike_module"
 category = "cross_sell"
 priority = 1
 when = "last_claim('rejected') is not None and last_claim('rejected').type == 'bicycle_theft' and not has('fahrrad_baustein')"
-text = "Fahrraddiebstahl war nicht gedeckt: Fahrradbaustein zur Hausrat schließt die Lücke für das nächste Rad"
 
 [[recommendations]]
-product  = "Familienhaftpflicht"
+key      = "family_liability"
 category = "cross_sell"
 priority = 1
 when = "days_since('kind') is not None and days_since('kind') < 365 and not has('haftpflicht_familie')"
-text = "Kind vor {days_since('kind')} Tagen geboren, Haftpflicht ist nicht auf Familie umgestellt"
 
 [[recommendations]]
-product  = "Kfz-Versicherung"
+key      = "car_insurance"
 category = "cross_sell"
 priority = 1
 when = "days_since('auto') is not None and days_since('auto') < 90 and not has('kfz')"
-text = "Auto vor {days_since('auto')} Tagen gekauft, keine Kfz-Police"
 
 [[recommendations]]
-product  = "Elementarbaustein"
+key      = "natural_hazards"
 category = "gap"
 priority = 2
 when = "risk('hochwasser') > 0.02 and not has('elementar')"
-text = "Hochwasserrisiko {risk('hochwasser'):.0%} in 12 Monaten, Treiber: {', '.join(drivers('hochwasser'))}"
 
 [[recommendations]]
-product  = "Rauchmelder prüfen"
+key      = "smoke_detector"
 category = "prevention"
 priority = 1
 when = "risk('feuer') > 0.02"
-text = "Feuerrisiko {risk('feuer'):.0%}, Treiber: {', '.join(drivers('feuer'))}"
 
 [[recommendations]]
-product  = "Wassersensor anbieten"
+key      = "water_sensor"
 category = "prevention"
 priority = 2
 when = "risk('leitungswasser') > 0.08 and not has('wassersensor')"
-text = "Leitungswasserrisiko {risk('leitungswasser'):.0%}, Treiber: {', '.join(drivers('leitungswasser'))}"
 
 [[recommendations]]
-product  = "Umzugs-Check"
+key      = "moving_check"
 category = "gap"
 priority = 1
 when = "days_since('moving_home') is not None and days_since('moving_home') < 120"
-text = "Umzug vor {days_since('moving_home')} Tagen gemeldet: Versicherungssumme, Gefährdungszone und Elementarschutz für die neue Adresse prüfen"
 
 [[recommendations]]
-product  = "Hausrat-Summe bald prüfen"
+key      = "contents_sum"
 category = "gap"
 priority = 3
 when = "event_p('moving_home') > 0.3"
-text = "Umzug zu {event_p('moving_home'):.0%} wahrscheinlich"
 
 [[recommendations]]
-product  = "Einbruchschutz ansprechen"
+key      = "burglary_protection"
 category = "prevention"
 priority = 2
 when = "trend('einbrueche') > 10 and risk('einbruch') > 0.03"
-text = "Einbrüche in {person.federal_state} {trend_label('einbrueche')}, Einbruchrisiko {risk('einbruch'):.0%}"
 
 # ---------- Empfehlungen aus den weiteren Life Events (life_events.csv) ----------
 [[recommendations]]
-product  = "Haushalts-Check"
+key      = "household_check"
 category = "gap"
 priority = 1
 when = "recent('household_change', 180)"
-text = "Haushalt vor {days_since('household_change')} Tagen verändert: Hausrat-Summe und Haftpflicht-Tarif an den neuen Haushalt anpassen"
 
 [[recommendations]]
-product  = "Partnertarif und Hinterbliebenenschutz"
+key      = "partner_tariff"
 category = "cross_sell"
 priority = 1
 when = "recent('marriage', 365) and not has('haftpflicht_familie')"
-text = "Heirat vor {days_since('marriage')} Tagen: Haftpflicht auf Partner-/Familientarif umstellen, Risikolebensversicherung ansprechen"
 
 [[recommendations]]
-product  = "Tierhalterhaftpflicht"
+key      = "pet_liability"
 category = "cross_sell"
 priority = 1
 when = "recent('new_pet', 365) and not has('tierhalter')"
-text = "Haustier vor {days_since('new_pet')} Tagen angeschafft: Tierhalterhaftpflicht und OP-Schutz für das Tier prüfen"
 
 [[recommendations]]
-product  = "Versicherungssumme nach Renovierung"
+key      = "renovation_sum"
 category = "gap"
 priority = 1
 when = "recent('home_renovation', 365)"
-text = "Renovierung vor {days_since('home_renovation')} Tagen: Versicherungssumme anpassen, sonst droht Unterversicherung"
 
 [[recommendations]]
-product  = "Ruhestands-Check"
+key      = "retirement_check"
 category = "gap"
 priority = 1
 when = "recent('retirement', 365)"
-text = "Ruhestand seit {days_since('retirement')} Tagen: Altersvorsorge, Kfz-Tarif und Unfallschutz an die neue Lebensphase anpassen"
 
 [[recommendations]]
-product  = "Mobilitäts-Check"
+key      = "mobility_check"
 category = "gap"
 priority = 2
 when = "recent('mobility_change', 365)"
-text = "Mobilität vor {days_since('mobility_change')} Tagen verändert: Kfz-Tarif (Fahrleistung) und Fahrrad-/E-Bike-Schutz anpassen"
 
 [[recommendations]]
-product  = "Unwetter-Vorsorge"
+key      = "storm_prevention"
 category = "prevention"
 priority = 1
 when = "recent('weather_risk', 365) and not has('elementar')"
-text = "Unwetterrisiko vor {days_since('weather_risk')} Tagen gemeldet, kein Elementarschutz: Elementarbaustein und Rückstauschutz ansprechen"
 
 [[recommendations]]
-product  = "Einbruchschutz-Beratung"
+key      = "burglary_advice"
 category = "prevention"
 priority = 1
 when = "recent('burglary_risk', 365)"
-text = "Einbruchrisiko vor {days_since('burglary_risk')} Tagen gemeldet: Sicherungstechnik und Einbruchschutz in der Hausrat besprechen"
 
 [[recommendations]]
-product  = "Bedarfsgespräch"
+key      = "needs_review"
 category = "cross_sell"
 priority = 3
 when = "recent('behavior_change', 180)"
-text = "Gewohnheiten vor {days_since('behavior_change')} Tagen verändert (z. B. Homeoffice, Freizeit): Absicherung im Bedarfsgespräch überprüfen"
