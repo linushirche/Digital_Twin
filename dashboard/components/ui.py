@@ -10,7 +10,7 @@ import html
 
 import streamlit as st
 
-from data.mock_data import CATEGORIES, COVERAGE_STATUS
+from data.view_models import CATEGORIES, COVERAGE_STATUS
 from i18n import t, tr
 
 

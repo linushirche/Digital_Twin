@@ -5,7 +5,7 @@ Start:  streamlit run app.py   (im Ordner dashboard/)
 
 Aufbau:
     data/twin_data.py              Kundendaten aus den Digital Twins (Quelle: data_loader)
-    data/mock_data.py              Datenmodell (und frühere synthetische Kundendaten)
+    data/view_models.py            Datenmodell der Oberfläche (Dataclasses, Kategorien, Status)
     state.py                       st.session_state und Klick-Callbacks
     components/layout.py           CSS, Navigation, Kopfbereich
     components/customer_list.py    priorisierte Kundenliste
@@ -23,7 +23,7 @@ from components.customer_list import render_customer_list
 from components.layout import load_css, render_header, render_sidebar
 from components.region_view import render_region_view
 from data.twin_data import get_customers, prioritized_demo_customers
-from data.mock_data import ADVISOR
+from data.view_models import ADVISOR
 from i18n import t
 from state import VIEW_COVERAGE, init_session_state
 

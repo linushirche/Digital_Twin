@@ -3,7 +3,7 @@ Bereitet die Digital Twins aller Kunden für die Oberfläche auf.
 
 Kunden kommen über data_loader, alle Werte aus dem DigitalTwin. Diese Datei kennt keine
 CSV-Dateien; eine andere Datenquelle betrifft nur den Loader. Erzeugt werden dieselben
-Datenklassen wie in mock_data.py, damit die Oberfläche unverändert bleibt.
+Datenklassen wie in view_models.py, damit die Oberfläche unverändert bleibt.
 """
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from pathlib import Path
 
 import streamlit as st
 
-from data.mock_data import CATEGORIES, Coverage, Customer, Event, Reason, Signal
+from data.view_models import CATEGORIES, Coverage, Customer, Event, Reason, Signal
 from i18n import current_language
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]

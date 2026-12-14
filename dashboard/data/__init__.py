@@ -1,1 +1,1 @@
-"""Datenpaket des Customer-360-Prototyps (aktuell ausschließlich synthetische Mockdaten)."""
+"""Datenpaket des Customer-360-Prototyps (Datenmodell und Umwandlung der Twin-Ergebnisse)."""

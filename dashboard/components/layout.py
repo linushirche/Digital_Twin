@@ -14,7 +14,7 @@ from components.ai import ai_available, chat_answer
 from data.twin_data import get_customer
 from i18n import t
 from components.customer_list import render_sidebar_queue
-from data.mock_data import Customer
+from data.view_models import Customer
 from state import clear_customer, toggle_language
 
 

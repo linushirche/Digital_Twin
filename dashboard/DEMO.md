@@ -6,7 +6,7 @@ Fahrradbaustein hat. Genau der Fall, den Rene als Retention-Signal beschrieben h
 
 Vorbereitung:
 - Dashboard starten (`dashboard/`), Portal optional daneben
-- `.env` mit `ANTHROPIC_API_KEY` oder `OPENROUTER_API_KEY` im Projektordner (nicht `.env.example`, die ist eingecheckt), sonst erscheint statt des KI-Berichts der regelbasierte Leitfaden
+- `.env` mit `ANTHROPIC_API_KEY` oder `OPENROUTER_API_KEY` im Projektordner (nicht eingecheckt), sonst erscheint statt des KI-Berichts der regelbasierte Leitfaden
 - Beim ersten Öffnen rechnet das Dashboard alle Twins (Spinner, wenige Sekunden)
 
 | # | Klick | Was man sieht | Was man sagt |

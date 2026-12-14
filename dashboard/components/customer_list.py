@@ -10,7 +10,7 @@ from __future__ import annotations
 import streamlit as st
 
 from components.ui import category_class, esc, icon, render_html
-from data.mock_data import CATEGORIES, Customer
+from data.view_models import CATEGORIES, Customer
 from i18n import t
 from state import select_customer
 

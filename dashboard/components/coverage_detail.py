@@ -6,7 +6,7 @@ Aufbau von oben nach unten:
     · Content Enrichment (Prognosen) | Warum diese Einschätzung? + Offene Information
     · Handlungsempfehlung mit Gesprächsvorbereitung und Erinnerung
 
-Alle Inhalte stammen aus dem Coverage-Objekt in data/mock_data.py.
+Alle Inhalte stammen aus dem Coverage-Objekt in data/view_models.py.
 """
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ import streamlit as st
 from components.customer_detail import render_conversation_guide
 from components.layout import header_actions_html
 from components.ui import category_class, esc, html_list, icon, render_html, status_badge
-from data.mock_data import Coverage, Customer, Signal
+from data.view_models import Coverage, Customer, Signal
 from i18n import t, tr
 from state import back_to_overview, note_question, set_reminder, toggle_guide, toggle_reason
 

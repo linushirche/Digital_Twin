@@ -1,110 +1,83 @@
-# Digital Twin – Schnittstelle
+# Digital Twin – Beratungscockpit (Allianz × Uni)
 
-| Datei | Wer | Inhalt |
-|---|---|---|
-| `models.py` | beide lesen | Eingabe- und Ausgabe-Datenobjekte |
-| `data_loader.py` | KI-Gruppe | CSV-Dateien laden und `Customer`-Objekte erstellen |
-| `digital_twin.py` | KI-Gruppe | Risiko-, Life-Event- und Empfehlungslogik |
-| `interface.py` | UI-Gruppe | Kunden auswählen und Twin-Ergebnisse ausgeben |
-| `config.toml` | KI-Gruppe | alle Raten, Faktoren, Regeln |
-| `texts.toml` | beide | alle angezeigten Texte, Deutsch und Englisch (`texts.py` liest sie, `test_texts.py` prüft sie) |
-| `example.py` | UI-Gruppe als Vorlage | zeigt jeden Aufruf einmal |
+Ein Berater öffnet den digitalen Zwilling eines Kunden und sieht aus Lebenslage, Haus und Umgebung,
+welche Risiken kommen, wo Deckung fehlt und was er anbieten sollte.
+**Regeln entscheiden, die KI erklärt nur.** Demo-Kundin: Anna Schneider (C0021), Drehbuch in
+[dashboard/DEMO.md](dashboard/DEMO.md).
 
-## Für die UI-Gruppe
+## Start
+
+Python 3.10–3.13, im Projektordner:
+
+```bash
+python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+cd dashboard && streamlit run app.py                    # http://localhost:8501
+```
+
+Im Ordner `dashboard/` starten, sonst fehlt das helle Design aus `.streamlit/config.toml`.
+Das Kundenportal startet genauso aus `customer_portal/`.
+
+KI-Bericht und Chat brauchen eine Datei `.env` im Projektordner (nicht eingecheckt) mit **einer** der Zeilen
+`ANTHROPIC_API_KEY=…` oder `OPENROUTER_API_KEY=…`. Ohne Key zeigt das Dashboard den regelbasierten Leitfaden.
+
+## Aufbau
+
+| Datei | Inhalt |
+|---|---|
+| `config.toml` | alle Raten, Faktoren und Empfehlungsregeln |
+| `texts.toml` | alle angezeigten Texte, Deutsch und Englisch nebeneinander |
+| `digital_twin.py` | Rule-Engine: Risiken, Life-Event-Prognosen, Empfehlungen, nächster Schritt |
+| `models.py`, `data_loader.py` | Datenobjekte und Laden der CSVs aus `generated_demodata/` |
+| `similarity.py`, `twin_comparison.py` | ähnliche Kunden, Vergleich mit dem Bestand |
+| `forecast.py`, `geo_heatmap.py` | regionale Trends je Bundesland, Heatmap mit Zeitschieber |
+| `house_twins.py`, `sensor_feed.py` | 3D-Haus-Twins in Erlangen mit Live-Blitzrisiko, simulierte Blitzableiter-Meldungen |
+| `chat.py` | KI-Bericht und Chat (formuliert nur, entscheidet nichts) |
+| `texts.py` | liest `texts.toml` |
+| `interface.py`, `example.py` | Kommandozeile (`python interface.py C0021`) und Beispiel für jeden Engine-Aufruf |
+| `dashboard/` | Berater-Dashboard (Streamlit), Aufbau in [dashboard/README.md](dashboard/README.md) |
+| `customer_portal/` | Kundenportal (Streamlit), nicht Teil der Hauptdemo |
+| `tools/fetch_osm_buildings.py` | Gebäudegrundrisse für Erlangen neu laden |
+
+## Engine benutzen und erweitern
 
 ```python
-from digital_twin import DigitalTwin
 from data_loader import load_customer
-from models import IoT
-twin = DigitalTwin(load_customer("C0010", iot=IoT(...), contracts=[...]))
+from digital_twin import DigitalTwin
+twin = DigitalTwin(load_customer("C0021"), lang="en")   # ohne lang: Deutsch
+twin.risks(); twin.predicted_events(); twin.recommendations(); twin.next_best_action()
 ```
 
-Die CSV-Dateien liegen in `generated_demodata/`; `load_customer()` verwendet diesen Ordner standardmäßig. Ein alternatives Verzeichnis kann mit `folder=...` übergeben werden.
+Alles Fachliche steht in `config.toml`, jeder Eintrag hat einen `key`; der Text dazu steht unter demselben Schlüssel in `texts.toml`.
 
-| Aufruf | Rückgabe |
+- **Gefahr / Life Event:** Block `[hazards.xyz]` bzw. `[life_events.xyz]` mit `base_per_month` und `factors`.
+- **Treiber:** `{ key = "…", when = "…", factor = … }`, Text unter `[engine.driver]`.
+- **Empfehlung:** `[[recommendations]]` mit `key` und `when`, Produktname unter `[engine.product]`, Begründung unter `[engine.rec]`.
+- Rechnung: `p_12m = 1 - (1 - base_per_month × alle zutreffenden Faktoren)^12`. Was in `when` erlaubt ist, steht oben in `config.toml`.
+- Neue Eingabefelder: Dataclass in `models.py`, Loader in `data_loader.py`, dann in `config.toml` nutzen.
+
+## Haus-Twin mit digitalem Blitzableiter
+
+Echte Grundrisse aus OpenStreetMap werden zu 3D-Häusern. Allianz-Häuser haben einen Blitzableiter, der Einschläge meldet.
+Aus den Meldungen der Nachbarn berechnet der Twin für jedes Haus das Einschlagrisiko der nächsten 10 Minuten und wann das
+Gewitter ankommt, auch für Häuser ohne eigenen Sensor wie Annas. Die Meldungen liest das Dashboard aus
+`generated_demodata/lightning_reports.csv` (in echt käme das aus dem IoT-Hub). `sensor_feed.py` schreibt die Datei
+bei Bedarf neu. Im Dashboard: Wohn-Twin → Reiter „Haus-Twins 3D“. Gebäudedaten © OpenStreetMap-Mitwirkende, ODbL.
+
+## Was echt ist, was angenommen
+
+| Echt | Angenommen (Demo) |
 |---|---|
-| `twin.person`, `twin.house`, `twin.iot` | Eingabeobjekte, z. B. `twin.person.age`, `twin.house.riskzone` |
-| `twin.has("elementar")` | bool |
-| `twin.days_since("kind")` | Tage oder None |
-| `twin.risks()` | dict Gefahr → `Risk(label, p_12m, expected_damage_eur, drivers)` |
-| `twin.predicted_events()` | dict Event → `EventPrediction(label, p_12m, drivers)` |
-| `twin.recommendations()` | Liste `Recommendation(priority, category, product, reason)`, sortiert |
+| Gebäudegrundrisse Erlangen (OpenStreetMap) | alle Kunden-, Schaden-, Ereignis- und Katastrophendaten in `generated_demodata/` (synthetisch) |
+| Fangfläche nach IEC 62305-2 | Faktoren und Raten in `config.toml`: geschätzt, nicht kalibriert |
+| | Regionale Trends: `REGION_TREND` in `forecast.py` von Hand gesetzt, Verlauf synthetisch plus Schadendaten |
+| | Heatmap-Punktwolken um Großstädte (`geo_heatmap.py`) |
+| | Gewitter, Allianz-Anteil 45 % und Sensorausstattung (Konstanten oben in `house_twins.py`) |
 
-`category` ist `prevention`, `gap` oder `cross_sell` → Farbe in der UI. `drivers` ist die Erklärung.
+## Tests
 
-## Für die KI-Gruppe
-
-Alles in `config.toml`:
-
-- **Neue Gefahr**: Block `[hazards.xyz]` mit `base_per_month`, `avg_damage_eur`, `factors`
-- **Neues Life Event**: Block `[life_events.xyz]` mit `base_per_month`, `factors` (Prognose) und eine
-  `[[recommendations]]`-Regel, die greift, wenn das Event gemeldet wurde, z. B. `when = "recent('xyz', 365)"`.
-  Schlüssel wie in `life_events.csv`; den Namen in `texts.toml` unter `[engine.event]` eintragen (de und en).
-  Vorhanden: `kind`, `auto`, `moving_home`, `household_change`, `new_pet`, `mobility_change`, `home_renovation`,
-  `marriage`, `retirement`; gemeldete Risikosignale `weather_risk` und `burglary_risk` (erhöhen Hochwasser bzw. Einbruch)
-  sowie `behavior_change`. Ältere Portal-Schlüssel (`umzug`, `heirat`, `hund`) werden beim Laden umgeschrieben.
-- **Neue Empfehlung**: `[[recommendations]]` mit `key` und `when` (Python-Ausdruck); Produktname unter
-  `[engine.product]` und Begründung (f-String) unter `[engine.rec]` in `texts.toml`, jeweils de und en
-- **Neuer Treiber**: `{ key = "…", when = "…", factor = … }`, Text unter `[engine.driver]`
-- **Zahlen ändern**: direkt im Block; **Texte ändern**: in `texts.toml`
-
-Rechnung: `p_12m = 1 - (1 - base_per_month × alle zutreffenden Faktoren)^12`.
-Faktor < 1 senkt, > 1 erhöht. Was in `when` und in den Begründungen erlaubt ist, steht oben in `config.toml`.
-`DigitalTwin(customer, lang="en")` liefert alle Texte auf Englisch; ohne `lang` Deutsch.
-Nach Textänderungen: `.venv/bin/python test_texts.py`.
-
-Neue Eingabefelder (z. B. Wassersensor): Dataclass in `models.py` erweitern, Loader in `data_loader.py` anpassen, dann in `config.toml` nutzen.
-
-## Demo-Daten erweitern
-
-```powershell
-python generate_demodata.py --target 250 --seed 42
+```bash
+python test_texts.py          # Texte vollständig, beide Sprachen, Engine läuft für alle Kunden
+python house_twins.py         # Haus-Twins und Blitzrisiko
+python test_chat.py C0021     # KI-Chat, braucht API-Key
 ```
-
-`generate_demodata.py` erzeugt **insgesamt 250 Kunden**, jeweils mit einem Haus und einer variablen Anzahl von Lebensereignissen. Es braucht keine neuen Pakete. Standardausgabe ist der neue Ordner `generated_demodata_250/`; die Originaldateien bleiben unverändert. Ein vorhandener Ausgabeordner wird nicht überschrieben.
-
-Das Skript zieht vorhandene Kunden-/Hausprofile als Vorlagen und variiert Geburtsdatum, Kundeneintritt, Baujahr und Ereignisse. Ort, PLZ und Bundesland bleiben zusammen; Altersgruppe, Beruf und Finanzsituation werden gemeinsam übernommen. Baujahre und Eintrittsdaten erhalten begrenztes Gauß-Rauschen, keine geografische Noise-Map. Bestehende Zeilen bleiben einschließlich möglicher Unstimmigkeiten erhalten. Gleiche Eingaben, gleicher Seed und gleicher Stichtag ergeben dieselben CSV-Inhalte.
-
-```powershell
-python generate_demodata.py --target 500 --seed 7 --output generated_demodata_500
-```
-
-`--source` wählt den Quellordner. `--as-of YYYY-MM-DD` setzt den Stichtag; Standard ist der Twin-Stichtag aus `models.TODAY` (aktuell 2026-10-23), nicht das Systemdatum. Ein anderer Stichtag stellt die Twin-Engine nicht automatisch um.
-
-Der Dashboard-Bestand bleibt unverändert, bis die drei erzeugten CSVs nach einer Sicherung in `generated_demodata/` übernommen werden. Einzelne Kunden können mit `load_customer(..., folder=...)` aus der Ausgabe geladen werden; die bestehende Twin-Ähnlichkeitssuche verwendet jedoch weiterhin den Standardordner.
-
-Zusätzliche Quelldateien wie `incidents.csv` werden unverändert kopiert, nicht hochgerechnet. Die Daten eignen sich für UI-Demos und Tests, nicht als repräsentative Bevölkerung oder zum Validieren von Risikoprognosen. Eine räumliche Noise-Map wäre erst für gezielt simulierte regionale Risikofelder sinnvoll.
-
-## Haus-Twins mit digitalem Blitzableiter (Demo Erlangen)
-
-`house_twins.py` macht aus echten Gebäudegrundrissen (OpenStreetMap, `generated_demodata/erlangen_buildings.json`)
-Haus-Twins als 3D-Quader und berechnet ein Live-Blitzrisiko für ein simuliertes Gewitter. Anzeige im Dashboard:
-Umschalter **Wohn-Twin → Reiter Haus-Twins 3D**.
-
-- **Quader:** Länge und Breite aus dem Grundriss, Höhe aus den Geschossen (Kundendaten aus `houses.csv`, sonst OSM, sonst Annahme).
-- **Fangfläche nach IEC 62305-2** aus L × B × H: so gehen die Hausmaße ins Risiko ein.
-- **Digitaler Blitzableiter:** meldet Einschläge ins eigene Haus. Aus den Meldungen im Umkreis entsteht für jedes Haus
-  eine Live-Dichte, daraus die Einschlag-Wahrscheinlichkeit und über die Zugbahn eine Prognose.
-- **Kundenbezug:** Der Reiter zeigt oben, wessen Haus wir ansehen (der Kunde aus dem Dashboard), markiert es auf der
-  Karte blau mit Namensschild und zeigt seinen Haus-Twin direkt neben der Karte. Ein Klick auf ein anderes Haus zeigt
-  dessen Twin, „Zurück“ führt wieder zum Kundenhaus.
-- **Demo-Zeitablauf:** Die Karte spielt das Gewitter von selbst ab (Einstieg 17:45 Uhr, eine Minute je 1,2 s,
-  dann in Schleife über den Zeitraum von `lightning_reports.csv`: eine Minute vor der ersten Meldung bis 5 Minuten nach
-  der letzten), aktuelles Risiko als Farbe. Der Kasten über der Karte zeigt Uhrzeit und Fortschritt und hat
-  Pause/Start (Konstanten oben in `dashboard/components/house_view.py`).
-- **Nur Allianz-Kunden melden:** Blitzableiter haben nur Allianz-Häuser: alle Demo-Kunden aus `customers.csv` (außer
-  Anna) plus 45 % der übrigen Wohngebäude als Kunden ohne Detailprofil. Gewerbe, öffentliche Gebäude und Nicht-Kunden
-  melden nichts, bekommen aber aus dem Kundennetz ebenfalls ein Risiko.
-- **Demo-Geschichte (Anna, C0021, Bismarckstraße 6):** Anna ist Allianz-Kundin ohne Blitzableiter. Ab 17:45 melden
-  Kunden auf der Zugbahn Einschläge; das Gewitter erreicht Anna laut Prognose in 6, dann 4, dann 2 Minuten. Um 17:47
-  liegt ihr Risiko über 5 % und der Berater kann sie warnen.
-- **Meldungen aus einer Datei (simulierter IoT-Eingang):** `sensor_feed.py` schreibt die Einschläge, die die
-  Blitzableiter während des simulierten Gewitters melden würden, nach `generated_demodata/lightning_reports.csv`
-  (Zeit, Sensor, Haus, Kunde, Stromstärke, Ort). Der Haus-Twin rechnet nur mit dieser Datei; in echt käme sie aus dem
-  IoT-Hub. Das Dashboard schreibt sie selbst neu, wenn sie fehlt oder Gebäude, Kunden oder Code neuer sind;
-  von Hand: `python sensor_feed.py`. Neben der Karte zeigt „Eingang Blitzableiter“ die jüngsten Meldungen.
-- Alle Annahmen stehen als Konstanten oben in `house_twins.py`. Test: `python house_twins.py`.
-- Grundrisse neu laden (anderer Ausschnitt): `python tools/fetch_osm_buildings.py --bbox S W N E`. Daten © OpenStreetMap-Mitwirkende, ODbL.
-
-## Nicht im Scope
-Kein ML, kein LLM in der Entscheidung. Faktoren sind geschätzt, nicht kalibriert.

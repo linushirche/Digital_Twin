@@ -20,7 +20,7 @@ from components.house_view import render_house_preview, render_house_twins
 from components.region_view import render_region_view
 from components.twin_view import GROUP_EVENT, GROUP_RISK, render_prognosis, render_similar
 from components.ui import category_class, esc, html_list, icon, render_html, status_badge
-from data.mock_data import Customer, Event
+from data.view_models import Customer, Event
 from i18n import t, tr
 from state import open_coverage, toggle_guide
 

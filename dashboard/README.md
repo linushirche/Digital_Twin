@@ -2,34 +2,12 @@
 
 Klickbarer Prototyp für Versicherungsberater: priorisierte Kundenliste, Kundendetail mit
 wichtigster Empfehlung, Begründung („Warum sehe ich das?“), Gesprächsvorbereitung,
-aktueller Absicherung und Ereignis-Timeline. Alle Daten sind **synthetisch**.
+aktueller Absicherung und Ereignis-Timeline. Die Daten kommen aus den Digital Twins (`../digital_twin.py`)
+und sind **synthetisch**.
 
 Fachliche Reihenfolge: **1. Prävention → 2. Deckungslücke → 3. Cross-Sell** (Fürsorge vor Vertrieb).
 
-## Installation
-
-Voraussetzung: Python 3.10–3.13.
-
-```bash
-cd dashboard
-python -m venv .venv
-# Windows:  .venv\Scripts\activate
-# macOS/Linux: source .venv/bin/activate
-pip install -r requirements.txt
-```
-
-## Start
-
-```bash
-cd dashboard
-streamlit run app.py
-```
-
-Die App öffnet sich unter <http://localhost:8501>. Wichtig: im Ordner `dashboard/` starten,
-damit `.streamlit/config.toml` (helles Design) geladen wird.
-
-Alternativ mit [uv](https://docs.astral.sh/uv/):
-`uv run --python 3.12 --with-requirements requirements.txt streamlit run app.py`
+Installation und Start: siehe [README im Projektordner](../README.md).
 
 ## Aufbau
 
@@ -37,7 +15,8 @@ Alternativ mit [uv](https://docs.astral.sh/uv/):
 |---|---|
 | `app.py` | Einstiegspunkt: Seitenkonfiguration, Laden von CSS/Daten, Layout |
 | `state.py` | `st.session_state` und Klick-Callbacks (Kunde, Versicherung, Gesprächsvorbereitung) |
-| `data/mock_data.py` | Datenmodell (Dataclasses) und synthetische Kunden |
+| `data/twin_data.py` | Baut aus den Twin-Ergebnissen die Kunden für die Oberfläche (je Sprache, gecacht) |
+| `data/view_models.py` | Datenmodell der Oberfläche (Dataclasses, Kategorien, Status) |
 | `components/layout.py` | CSS-Einbindung, linke Navigation, Kopfbereich |
 | `components/customer_list.py` | Priorisierte, klickbare Kundenkarten: ohne Auswahl in voller Breite, mit Auswahl als Baum unter „Übersicht“ in der Sidebar |
 | `components/customer_detail.py` | Kundendetail: Kopf, nächster Schritt, Gesprächsvorbereitung; darunter Umschalter **Personen-Twin** (Haftpflicht, Kfz, Lebensereignisse, Life-Event-Prognosen, ähnliche Kunden) und **Wohn-Twin** (Gebäude mit 3D-Vorschau, Hausrat, Elementar, Schäden und Meldungen, Gefahren-Prognosen, Region, 3D) |
@@ -66,16 +45,9 @@ Alle Texte stehen in **`texts.toml`** im Projektordner, Deutsch und Englisch neb
 
 ## Erweiterung
 
-- **Echte Daten / Digital Twin:** `get_customers()` in `data/mock_data.py` ersetzen, z. B. durch
-  eine Umwandlung von `DigitalTwin.recommendations()` aus `../interface.py` in `Customer`-Objekte.
-  Die Kategorien heißen bereits gleich (`prevention`, `gap`, `cross_sell`).
-- **Content Enrichment / Wahrscheinlichkeiten:** `Coverage.signals` mit `Signal(titel, wahrscheinlichkeit, merkmale, symbol)`
-  befüllen. Die Detailseite sortiert nach Wahrscheinlichkeit, zeigt die drei wichtigsten und klappt den Rest auf.
-  Farbe: ab 80 % rot, ab 50 % orange, darunter blau. Wahrscheinlichkeiten erscheinen bewusst nur auf der Detailseite.
-- **Begründungen:** `Coverage.reasons` (`Reason`) – aufklappbar unter „Warum diese Einschätzung?“.
-- **Kennzahlen und Empfehlung:** `Coverage.kpis`, `action_title`, `recommendation`, `benefit`, `action_category`.
-  Fehlen sie, setzt `Coverage.__post_init__` passende Standardwerte je Status.
-- **Weitere Kunden:** zusätzlichen `Customer(...)` in `CUSTOMERS` anlegen – Liste, Zähler im Kopfbereich
-  und Detailansicht passen sich automatisch an.
-- **Versicherungsdetailseite:** `render_coverage_detail()` in `components/customer_detail.py` ist der
-  Andockpunkt (später z. B. als eigene Seite über `st.navigation`).
+- **Neue Empfehlung, Gefahr oder neuer Text:** in `../config.toml` und `../texts.toml`, die Oberfläche übernimmt sie.
+- **Wie Twin-Ergebnisse auf die Oberfläche kommen:** `_build_customer()` in `data/twin_data.py`.
+- **Wahrscheinlichkeiten auf der Versicherungsseite:** `Coverage.signals` (`Signal`), sortiert nach Wahrscheinlichkeit,
+  die drei wichtigsten sichtbar. Farbe: ab 80 % rot, ab 50 % orange, darunter blau.
+- **Begründungen, Kennzahlen, Empfehlung:** `Coverage.reasons`, `kpis`, `action_title`, `recommendation`, `benefit`;
+  fehlen sie, setzt `Coverage.__post_init__` Standardwerte je Status.
